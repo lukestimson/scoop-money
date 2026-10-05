@@ -110,16 +110,24 @@ const budgetLineItems: BudgetLineItem[] = [
   line(75, 'Wants', 'New gadgets/ Camera gear', 'Business Expenses', 8400, 'Gear reserve')
 ]
 
+// Outflows are negative and refunds positive, matching `netSpendCents`.
 let transactions: Transaction[] = [
-  tx(now - 2 * day, 'Bi-Rite Market', 6423, 'Groceries', 1),
-  tx(now - 3 * day, 'Blue Bottle Coffee', 675, 'Coffee', 2),
-  tx(now - 4 * day, 'Adobe Creative Cloud', 3999, 'Subscriptions', 2),
-  tx(now - 5 * day, 'Dinner with friends', 4890, 'Dining', 2),
-  tx(now - 5 * day, 'Venmo reimbursement - dinner', -2200, 'Dining', 3),
-  tx(now - 9 * day, 'MUNI', 250, 'Transportation', 1),
-  tx(now - 12 * day, 'Movie night', 1650, 'Entertainment', 2),
-  tx(now - 33 * day, 'Whole Foods', 9211, 'Groceries', 2),
-  tx(now - 37 * day, 'Rent payment', 132700, 'Rent', 1)
+  tx(now - 1 * day, 'Trader Joe\'s', -4718, 'Groceries', 1),
+  tx(now - 2 * day, 'Bi-Rite Market', -6423, 'Groceries', 1),
+  tx(now - 3 * day, 'Blue Bottle Coffee', -675, 'Coffee', 2),
+  tx(now - 4 * day, 'Adobe Creative Cloud', -3999, 'Subscriptions', 2),
+  tx(now - 4 * day, 'PG&E', -6312, 'Utilities', 1),
+  tx(now - 5 * day, 'Dinner with friends', -4890, 'Dining', 2),
+  tx(now - 5 * day, 'Venmo reimbursement - dinner', 2200, 'Dining', 3),
+  tx(now - 6 * day, 'Lyft', -1834, 'Transportation', 1),
+  tx(now - 9 * day, 'MUNI', -250, 'Transportation', 1),
+  tx(now - 12 * day, 'Movie night', -1650, 'Entertainment', 2),
+  tx(now - 14 * day, 'B&H Photo', -12899, 'Business Expenses', 1),
+  tx(now - 33 * day, 'Whole Foods', -9211, 'Groceries', 2),
+  tx(now - 37 * day, 'Rent payment', -132700, 'Rent', 1),
+  tx(now - 41 * day, 'Zuni Cafe', -6840, 'Dining', 2),
+  tx(now - 64 * day, 'Rent payment', -132700, 'Rent', 1),
+  tx(now - 70 * day, 'Rainbow Grocery', -8302, 'Groceries', 2)
 ]
 
 let incomeEntries: IncomeEntry[] = [
