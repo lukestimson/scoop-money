@@ -12,6 +12,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { incomeTypeChipPresentation } from '../lib/incomeTypeColors'
+import { shouldDropUp } from '../lib/dropdownPlacement'
 import { IncomeTypeColorEditor, type IncomeTypeColorEditorAnchor } from './IncomeTypeColorEditor'
 
 export const INCOME_TYPE_MENU_SELECTOR = '[data-income-type-menu]'
@@ -69,7 +70,13 @@ export function IncomeTypeField({
   const [renameDraft, setRenameDraft] = useState('')
   const [highlightIdx, setHighlightIdx] = useState(0)
   const [colorEditor, setColorEditor] = useState<{ anchor: IncomeTypeColorEditorAnchor; typeName: string } | null>(null)
-  const [menuPosition, setMenuPosition] = useState<{ left: number; top: number; width: number } | null>(null)
+  const [menuPosition, setMenuPosition] = useState<{
+    left: number
+    top?: number
+    bottom?: number
+    width: number
+    maxHeight: number
+  } | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   const dropdownRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -106,10 +113,18 @@ export function IncomeTypeField({
       Math.max(300, window.innerWidth - viewportPadding * 2)
     )
     const left = Math.max(viewportPadding, Math.min(rect.left, window.innerWidth - width - viewportPadding))
+    const gap = 4
+    const preferredHeight = Math.min(280, window.innerHeight * 0.42)
+    const dropUp = shouldDropUp(rect, window.innerHeight, preferredHeight, gap)
+    const availableHeight = dropUp
+      ? rect.top - viewportPadding - gap
+      : window.innerHeight - rect.bottom - viewportPadding - gap
     setMenuPosition({
       left,
-      top: rect.bottom + 4,
-      width
+      top: dropUp ? undefined : rect.bottom + gap,
+      bottom: dropUp ? window.innerHeight - rect.top + gap : undefined,
+      width,
+      maxHeight: Math.max(0, Math.min(preferredHeight, availableHeight))
     })
   }, [preferredMenuWidth])
 
@@ -296,8 +311,14 @@ export function IncomeTypeField({
     <div
       ref={dropdownRef}
       data-income-type-menu
-      style={{ left: menuPosition.left, top: menuPosition.top, width: menuPosition.width }}
-      className="fixed z-[220] max-h-[min(280px,42vh)] overflow-x-hidden overflow-y-auto rounded-lg border border-zinc-200 bg-white p-1 shadow-lg dark:border-zinc-700 dark:bg-zinc-900"
+      style={{
+        left: menuPosition.left,
+        top: menuPosition.top,
+        bottom: menuPosition.bottom,
+        width: menuPosition.width,
+        maxHeight: menuPosition.maxHeight
+      }}
+      className="fixed z-[220] overflow-x-hidden overflow-y-auto rounded-lg border border-zinc-200 bg-white p-1 shadow-lg dark:border-zinc-700 dark:bg-zinc-900"
       onMouseDown={(event) => {
         if (event.target instanceof HTMLInputElement) return
         event.preventDefault()

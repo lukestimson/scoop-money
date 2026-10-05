@@ -1,5 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties, ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import type { CSSProperties, ReactNode, RefObject } from "react";
 import {
   addMonths,
   addWeeks,
@@ -26,6 +33,7 @@ import { parseLocalDateToUnix } from "../../../types/dateParsing";
 import { useAppContext } from "../context/AppContext";
 import { useDateFormat } from "../context/DateFormatContext";
 import { formatCurrency, parseCurrencyInput } from "../lib/currency";
+import { shouldDropUp } from "../lib/dropdownPlacement";
 import { netSpendCents } from "../lib/spending";
 import {
   getStoredBudgetType,
@@ -37,6 +45,12 @@ import {
 import { BUDGET_CATEGORY_ORDER } from "../../../types/budgetCategories";
 import { GovAidIcon } from "./BudgetAidIndicators";
 import { ChatBox } from "./ChatBox";
+import { PeriodComposition } from "./PeriodComposition";
+import { buildPeriodComposition } from "../lib/periodComposition";
+import {
+  IncomeTypeColorEditor,
+  type IncomeTypeColorEditorAnchor,
+} from "./IncomeTypeColorEditor";
 import {
   ListSectionSearchBar,
   type ListSearchPhase,
@@ -201,6 +215,40 @@ function resolveTransactionCategory(
   transaction: Pick<Transaction, "mapped_category">,
 ): string {
   return transaction.mapped_category?.trim() || "Uncategorized";
+}
+
+function useDropUpPlacement(
+  triggerRef: RefObject<HTMLElement | null>,
+  menuRef: RefObject<HTMLElement | null>,
+  open: boolean,
+  maxMenuHeight: number,
+  contentVersion: number,
+): boolean {
+  const [dropUp, setDropUp] = useState(false);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+
+    const updatePlacement = (): void => {
+      const trigger = triggerRef.current;
+      if (!trigger) return;
+      const menuHeight = Math.min(
+        maxMenuHeight,
+        menuRef.current?.scrollHeight ?? maxMenuHeight,
+      );
+      setDropUp(shouldDropUp(trigger.getBoundingClientRect(), window.innerHeight, menuHeight));
+    };
+
+    updatePlacement();
+    window.addEventListener("resize", updatePlacement);
+    window.addEventListener("scroll", updatePlacement, true);
+    return () => {
+      window.removeEventListener("resize", updatePlacement);
+      window.removeEventListener("scroll", updatePlacement, true);
+    };
+  }, [contentVersion, maxMenuHeight, menuRef, open, triggerRef]);
+
+  return dropUp;
 }
 
 function getStoredSort(): SortKey {
@@ -567,6 +615,12 @@ export function Transactions() {
           (tx) => !(govAidActive && isEbtTransaction(tx, accountsById)),
         ),
       ),
+    [accountsById, govAidActive, periodTransactions],
+  );
+  const spendingComposition = useMemo(
+    () => buildPeriodComposition(periodTransactions
+      .filter((tx) => !(govAidActive && isEbtTransaction(tx, accountsById)))
+      .map((tx) => ({ label: tx.mapped_category || 'Uncategorized', cents: -tx.amount }))),
     [accountsById, govAidActive, periodTransactions],
   );
   const filteredSpent = useMemo(
@@ -1103,6 +1157,10 @@ export function Transactions() {
             </button>
           </div>
         )}
+
+        <div className="mb-4">
+          <PeriodComposition kind="spending" composition={spendingComposition} periodLabel={formatAnchor(anchor, period)} scopeNote={govAidActive ? "Government aid is applied; EBT transactions are excluded, matching Total Spent." : undefined} />
+        </div>
 
         {/* Grid: filter rail + transactions list */}
         <div className="md:grid md:grid-cols-[auto_minmax(0,1fr)] md:items-start md:gap-x-4">
@@ -2459,8 +2517,20 @@ function InlineEditAccountDropdown({
   const [open, setOpen] = useState(true);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [nameDraft, setNameDraft] = useState("");
+  const [colorEditor, setColorEditor] = useState<{
+    anchor: IncomeTypeColorEditorAnchor;
+    account: Account;
+  } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
   const selected = accounts.find((a) => a.id === value);
+  const dropUp = useDropUpPlacement(
+    ref,
+    dropdownRef,
+    open,
+    280,
+    accounts.length,
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -2478,6 +2548,57 @@ function InlineEditAccountDropdown({
       document.removeEventListener("keydown", onKey);
     };
   }, [open]);
+
+  function beginEditAccount(account: Account): void {
+    setEditingId(account.id);
+    setNameDraft(account.name);
+    setColorEditor(null);
+    queueMicrotask(() => {
+      const input = document.querySelector<HTMLInputElement>(
+        `[data-account-name-input="${account.id}"]`,
+      );
+      input?.focus();
+      input?.select();
+    });
+  }
+
+  async function commitAccountEdit(account: Account): Promise<void> {
+    const name = nameDraft.trim();
+    if (!name) {
+      setEditingId(null);
+      return;
+    }
+    if (name !== account.name) {
+      await window.api.updateAccount(account.id, { name });
+      onAccountsChanged?.();
+    }
+    setEditingId(null);
+  }
+
+  async function deleteAccountEntry(account: Account): Promise<void> {
+    if (accounts.length <= 1) return;
+    await window.api.deleteAccount(account.id);
+    if (value === account.id) {
+      onChange(null);
+      onCommittedPick?.(null);
+    }
+    setColorEditor(null);
+    setEditingId(null);
+    onAccountsChanged?.();
+  }
+
+  function openAccountColorPicker(
+    event: React.MouseEvent,
+    account: Account,
+  ): void {
+    event.preventDefault();
+    event.stopPropagation();
+    const menuTop = dropdownRef.current?.getBoundingClientRect().top;
+    setColorEditor({
+      anchor: { clientX: event.clientX, clientY: event.clientY, menuTop },
+      account,
+    });
+  }
 
   return (
     <div ref={ref} className="relative min-w-0">
@@ -2498,7 +2619,10 @@ function InlineEditAccountDropdown({
         {selected?.name || "—"}
       </button>
       {open && (
-        <div className="absolute left-0 top-full z-40 mt-1 min-w-[120px] overflow-hidden rounded-lg border border-zinc-200 bg-white p-1 shadow-lg dark:border-zinc-700 dark:bg-zinc-900">
+        <div
+          ref={dropdownRef}
+          className={`absolute left-0 z-40 w-[min(300px,calc(100vw-16px))] max-h-[min(280px,42vh)] overflow-y-auto rounded-lg border border-zinc-200 bg-white p-1 shadow-lg dark:border-zinc-700 dark:bg-zinc-900 ${dropUp ? "bottom-full mb-1" : "top-full mt-1"}`}
+        >
           <button
             type="button"
             onMouseDown={(e) => {
@@ -2507,7 +2631,7 @@ function InlineEditAccountDropdown({
               onCommittedPick?.(null);
               setOpen(false);
             }}
-            className="flex w-full rounded-md px-2.5 py-1.5 text-left text-[11px] font-medium text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-950"
+            className="flex w-full rounded-md px-2.5 py-1.5 text-left text-[12px] font-medium text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-950"
           >
             —
           </button>
@@ -2527,109 +2651,118 @@ function InlineEditAccountDropdown({
                 setOpen(true);
               })();
             }}
-            className="mb-1 flex w-full rounded-md px-2.5 py-1.5 text-left text-[11px] font-semibold text-zinc-700 hover:bg-zinc-50 dark:text-zinc-200 dark:hover:bg-zinc-800"
+            className="mb-1 flex w-full rounded-md px-2.5 py-1.5 text-left text-[12px] font-semibold text-zinc-700 hover:bg-zinc-50 dark:text-zinc-200 dark:hover:bg-zinc-800"
           >
             + Add Account
           </button>
-          {accounts.map((a) => (
-            <div
-              key={a.id}
-              className={`rounded-md ${a.id === value ? "bg-zinc-100 dark:bg-zinc-800" : ""}`}
-            >
-              <div className="flex items-center gap-1 px-1.5 py-1">
-                <button
-                  type="button"
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    onChange(a.id);
-                    onCommittedPick?.(a.id);
-                    setOpen(false);
-                  }}
-                  className="flex min-w-0 flex-1 items-center gap-1.5 rounded px-1 py-0.5 text-left text-[11px] font-medium hover:bg-zinc-50 dark:hover:bg-zinc-950"
-                  style={{ color: a.color }}
-                >
-                  <span
-                    className="h-2 w-2 shrink-0 rounded-full"
-                    style={{ backgroundColor: a.color }}
-                  />
-                  <span className="truncate">{a.name}</span>
-                </button>
-                <button
-                  type="button"
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    setEditingId(a.id);
-                    setNameDraft(a.name);
-                  }}
-                  className="rounded px-1 text-[10px] text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
-                >
-                  Edit
-                </button>
+          {accounts.map((account) =>
+            editingId === account.id ? (
+              <div
+                key={`edit-${account.id}`}
+                className="grid min-w-0 grid-cols-[minmax(0,1fr)_24px_24px_24px] items-center gap-1 rounded-md px-2 py-1.5"
+              >
                 <input
-                  type="color"
-                  value={a.color}
-                  onMouseDown={(e) => e.stopPropagation()}
-                  onChange={(e) => {
-                    void (async () => {
-                      await window.api.updateAccount(a.id, {
-                        color: e.target.value,
-                      });
-                      onAccountsChanged?.();
-                    })();
+                  data-account-name-input={account.id}
+                  value={nameDraft}
+                  onChange={(event) => setNameDraft(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      void commitAccountEdit(account);
+                    }
+                    if (event.key === "Escape") {
+                      event.preventDefault();
+                      setEditingId(null);
+                    }
                   }}
-                  className="h-4 w-4 cursor-pointer bg-transparent p-0"
+                  className="h-6 min-w-0 bg-transparent text-[12px] font-medium text-zinc-800 outline-none dark:text-zinc-100"
                 />
                 <button
                   type="button"
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    void (async () => {
-                      if (accounts.length <= 1) return;
-                      await window.api.deleteAccount(a.id);
-                      if (value === a.id) {
-                        onChange(null);
-                        onCommittedPick?.(null);
-                      }
-                      onAccountsChanged?.();
-                    })();
-                  }}
-                  className="rounded px-1 text-[10px] text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30"
+                  aria-label={`Change color for ${account.name}`}
+                  onMouseDown={(event) => openAccountColorPicker(event, account)}
+                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
                 >
-                  Del
+                  <RainbowDropIcon />
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Remove ${account.name}`}
+                  disabled={accounts.length <= 1}
+                  onMouseDown={(event) => {
+                    event.preventDefault();
+                    void deleteAccountEntry(account);
+                  }}
+                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-40 dark:hover:bg-red-950/30 dark:hover:text-red-300"
+                >
+                  <XIcon />
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Confirm rename for ${account.name}`}
+                  onMouseDown={(event) => {
+                    event.preventDefault();
+                    void commitAccountEdit(account);
+                  }}
+                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-emerald-600 transition-colors hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/30"
+                >
+                  <CheckIcon />
                 </button>
               </div>
-              {editingId === a.id ? (
-                <div className="px-2 pb-1">
-                  <input
-                    autoFocus
-                    value={nameDraft}
-                    onChange={(e) => setNameDraft(e.target.value)}
-                    onBlur={() => {
-                      void (async () => {
-                        const name = nameDraft.trim();
-                        if (name.length > 0)
-                          await window.api.updateAccount(a.id, { name });
-                        setEditingId(null);
-                        onAccountsChanged?.();
-                      })();
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        (e.currentTarget as HTMLInputElement).blur();
-                      } else if (e.key === "Escape") {
-                        e.preventDefault();
-                        setEditingId(null);
-                      }
-                    }}
-                    className="h-6 w-full rounded border border-zinc-200 bg-white px-1.5 text-[11px] outline-none focus:border-zinc-400 dark:border-zinc-700 dark:bg-zinc-950"
+            ) : (
+              <div
+                key={account.id}
+                className={`grid min-w-0 grid-cols-[minmax(0,1fr)_24px] items-center gap-0.5 rounded-md transition-colors ${account.id === value ? "bg-zinc-100 dark:bg-zinc-800" : "hover:bg-zinc-50 dark:hover:bg-zinc-950"}`}
+              >
+                <button
+                  type="button"
+                  onMouseDown={(event) => {
+                    event.preventDefault();
+                    onChange(account.id);
+                    onCommittedPick?.(account.id);
+                    setOpen(false);
+                  }}
+                  className="flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1.5 text-left"
+                  style={{ color: account.color }}
+                >
+                  <span
+                    className="h-2 w-2 shrink-0 rounded-full"
+                    style={{ backgroundColor: account.color }}
                   />
-                </div>
-              ) : null}
-            </div>
-          ))}
+                  <span className="truncate text-[12px] font-medium">
+                    {account.name}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Edit ${account.name}`}
+                  onMouseDown={(event) => {
+                    event.preventDefault();
+                    beginEditAccount(account);
+                  }}
+                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                >
+                  <PencilIcon />
+                </button>
+              </div>
+            ),
+          )}
         </div>
       )}
+      {colorEditor ? (
+        <IncomeTypeColorEditor
+          open
+          anchor={colorEditor.anchor}
+          typeName={colorEditor.account.name}
+          initialColor={colorEditor.account.color}
+          initialStep="picker"
+          onSaveColor={async (color) => {
+            await window.api.updateAccount(colorEditor.account.id, { color });
+            onAccountsChanged?.();
+          }}
+          onClose={() => setColorEditor(null)}
+        />
+      ) : null}
     </div>
   );
 }
@@ -2662,6 +2795,13 @@ function InlineEditCategoryInput({
     if (!q) return categories;
     return categories.filter((c) => c.toLowerCase().includes(q));
   }, [categories, filterQuery]);
+  const dropUp = useDropUpPlacement(
+    inputRef,
+    dropdownRef,
+    open,
+    280,
+    filtered.length,
+  );
 
   useEffect(() => {
     if (!filterQuery.trim() && value) {
@@ -2760,7 +2900,7 @@ function InlineEditCategoryInput({
       {open && (
         <div
           ref={dropdownRef}
-          className="absolute left-0 top-full z-40 mt-1 max-h-[min(280px,42vh)] w-[min(240px,calc(100vw-220px-2rem))] overflow-y-auto rounded-lg border border-zinc-200 bg-white p-1 shadow-lg dark:border-zinc-700 dark:bg-zinc-900"
+          className={`absolute left-0 z-40 max-h-[min(280px,42vh)] w-[min(240px,calc(100vw-220px-2rem))] overflow-y-auto rounded-lg border border-zinc-200 bg-white p-1 shadow-lg dark:border-zinc-700 dark:bg-zinc-900 ${dropUp ? "bottom-full mb-1" : "top-full mt-1"}`}
         >
           {filtered.length === 0 ? (
             <div className="px-2.5 py-2 text-[12px] text-zinc-500 dark:text-zinc-400">
@@ -3161,6 +3301,48 @@ function PencilIcon() {
       aria-hidden="true"
     >
       <path d="M9.8 3.1 12.9 6.2M2.8 10.1 10.7 2.2a1.5 1.5 0 0 1 2.1 0l1 1a1.5 1.5 0 0 1 0 2.1L5.9 13.2l-3.6.6.5-3.7Z" />
+    </svg>
+  );
+}
+function RainbowDropIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 14 14" aria-hidden="true">
+      <defs>
+        <linearGradient
+          id="transaction-account-color-wheel"
+          x1="2"
+          y1="2"
+          x2="12"
+          y2="12"
+          gradientUnits="userSpaceOnUse"
+        >
+          <stop offset="0%" stopColor="#ef4444" />
+          <stop offset="22%" stopColor="#f59e0b" />
+          <stop offset="44%" stopColor="#22c55e" />
+          <stop offset="66%" stopColor="#06b6d4" />
+          <stop offset="82%" stopColor="#6366f1" />
+          <stop offset="100%" stopColor="#d946ef" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M7 1.4c1.85 2.15 3.6 4.2 3.6 6.25A3.62 3.62 0 0 1 7 11.4a3.62 3.62 0 0 1-3.6-3.75C3.4 5.6 5.15 3.55 7 1.4Z"
+        fill="url(#transaction-account-color-wheel)"
+      />
+      <path
+        d="M7 1.4c1.85 2.15 3.6 4.2 3.6 6.25A3.62 3.62 0 0 1 7 11.4a3.62 3.62 0 0 1-3.6-3.75C3.4 5.6 5.15 3.55 7 1.4Z"
+        fill="none"
+        stroke="currentColor"
+        strokeOpacity="0.28"
+        strokeWidth="0.8"
+      />
+      <path
+        d="M5.4 6.2c.3-1.1 1.15-2.2 1.9-3.05"
+        fill="none"
+        stroke="#fff"
+        strokeOpacity="0.62"
+        strokeWidth="0.85"
+        strokeLinecap="round"
+      />
     </svg>
   );
 }

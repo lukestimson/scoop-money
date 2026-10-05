@@ -39,6 +39,8 @@ export function IncomeTypeColorEditor({
   open,
   anchor,
   typeName,
+  initialColor,
+  onSaveColor,
   initialStep = 'menu',
   onBeginRename,
   onDelete,
@@ -47,6 +49,8 @@ export function IncomeTypeColorEditor({
   open: boolean
   anchor: IncomeTypeColorEditorAnchor | null
   typeName: string
+  initialColor?: string
+  onSaveColor?: (hex: string) => void | Promise<void>
   initialStep?: 'menu' | 'picker'
   onBeginRename?: () => void
   onDelete?: () => void | Promise<void>
@@ -63,17 +67,20 @@ export function IncomeTypeColorEditor({
     if (!open) return
     setStep(initialStep)
     setConfirmingDelete(false)
-    setDraftHex(readIncomeTypeColorHex(typeName) ?? '#8b5cf6')
-  }, [initialStep, open, typeName])
+    setDraftHex(initialColor ?? readIncomeTypeColorHex(typeName) ?? '#8b5cf6')
+  }, [initialColor, initialStep, open, typeName])
 
   const save = useCallback((): void => {
-    if (!typeName.trim()) {
+    void (async (): Promise<void> => {
+      if (!typeName.trim()) {
+        onClose()
+        return
+      }
+      if (onSaveColor) await onSaveColor(draftHex)
+      else setIncomeTypeColorHex(typeName, draftHex)
       onClose()
-      return
-    }
-    setIncomeTypeColorHex(typeName, draftHex)
-    onClose()
-  }, [draftHex, onClose, typeName])
+    })()
+  }, [draftHex, onClose, onSaveColor, typeName])
 
   const confirmDelete = useCallback((): void => {
     void (async (): Promise<void> => {

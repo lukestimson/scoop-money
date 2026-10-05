@@ -38,7 +38,7 @@ export default function App() {
           <NavButton label="Settings" active={activeNav === 'settings'} onClick={() => setActiveNav('settings')} />
         </nav>
       </aside>
-      <main className="ml-[220px] h-full flex-1 bg-white dark:bg-zinc-950">
+      <main className="ml-[220px] h-full min-w-0 flex-1 bg-white dark:bg-zinc-950">
         {activeNav === 'dashboard' ? <Dashboard /> : null}
         {activeNav === 'living-expenses' ? <LivingExpenses /> : null}
         {activeNav === 'income' ? <IncomeActual /> : null}

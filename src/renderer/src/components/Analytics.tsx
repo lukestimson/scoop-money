@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState, ReactNode } from 'react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { TooltipContentProps } from 'recharts'
-import { addDays, addMonths, addWeeks, endOfDay, endOfMonth, endOfWeek, format, startOfMonth, startOfWeek, subMonths, subWeeks } from 'date-fns'
 import type { BudgetLineItem, IncomeEntry, Transaction } from '../../../types/money'
 import { useAppContext } from '../context/AppContext'
 import { useChat } from '../context/ChatContext'
@@ -17,10 +16,9 @@ import {
 } from '../lib/budget'
 import { BudgetAidIndicators } from './BudgetAidIndicators'
 import { ChatBox } from './ChatBox'
+import { AnalyticsCarousel } from './AnalyticsCarousel'
+import { buildAnalyticsPeriod } from '../lib/analyticsMetrics'
 
-const CHART_UNIT_KEY = 'scoop_money_income_spend_chart_unit'
-
-type ChartUnit = 'day' | 'week' | 'month'
 type ChartPoint = {
   label: string
   start: number
@@ -30,12 +28,6 @@ type ChartPoint = {
   spendCents: number
   incomeCents: number
 }
-
-const CHART_UNITS: ReadonlyArray<{ id: ChartUnit; label: string }> = [
-  { id: 'day', label: 'Day' },
-  { id: 'week', label: 'Week' },
-  { id: 'month', label: 'Month' }
-]
 
 function SegmentedButton({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
   return (
@@ -53,83 +45,39 @@ function ChevronIcon({ direction }: { direction: 'up' | 'down' }) {
   )
 }
 
-function getChartRangeBounds(anchor: Date, unit: ChartUnit): { start: Date; end: Date; bucket: ChartUnit } {
-  if (unit === 'day') return { start: startOfMonth(anchor), end: endOfMonth(anchor), bucket: 'day' }
-  if (unit === 'week') return { start: startOfWeek(subWeeks(anchor, 25), { weekStartsOn: 1 }), end: endOfWeek(anchor, { weekStartsOn: 1 }), bucket: 'week' }
-  return { start: startOfMonth(subMonths(anchor, 11)), end: endOfMonth(anchor), bucket: 'month' }
-}
-
-function buildIncomeSpendChartData(
-  transactions: Transaction[],
-  income: IncomeEntry[],
-  anchor: Date,
-  unit: ChartUnit
-): ChartPoint[] {
-  const { start, end, bucket } = getChartRangeBounds(anchor, unit)
-  const points: ChartPoint[] = []
-  let cursor = start
-
-  while (cursor <= end) {
-    const bucketEnd = bucket === 'day' ? endOfDay(cursor) : bucket === 'week' ? endOfWeek(cursor, { weekStartsOn: 1 }) : endOfMonth(cursor)
-    const bucketStartUnix = Math.floor(cursor.getTime() / 1000)
-    const bucketEndUnix = Math.floor(Math.min(bucketEnd.getTime(), end.getTime()) / 1000)
-    const inBucket = (date: number) => date >= bucketStartUnix && date <= bucketEndUnix
-    const spendCents = netSpendCents(transactions.filter((transaction) => inBucket(transaction.date)))
-    const incomeCents = income
-      .filter((entry) => inBucket(entry.date))
-      .reduce((total, entry) => total + entry.amount, 0)
-    const label =
-      bucket === 'day'
-        ? format(cursor, 'd')
-        : bucket === 'week'
-          ? format(cursor, 'MMM d')
-          : format(cursor, 'MMM yy')
-
-    points.push({
-      label,
-      start: bucketStartUnix,
-      end: bucketEndUnix,
-      spend: spendCents / 100,
-      income: incomeCents / 100,
-      spendCents,
-      incomeCents
-    })
-    cursor = bucket === 'day' ? addDays(cursor, 1) : bucket === 'week' ? addWeeks(cursor, 1) : addMonths(cursor, 1)
-  }
-
-  return points
-}
-
 export function Analytics() {
   const { dataVersion, anchor, setAnchor, period, setPeriod } = useAppContext()
   const { getChat } = useChat()
+  const [loadError, setLoadError] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [retry, setRetry] = useState(0)
   const [transactions, setTransactions] = useState<Transaction[]>([])
   const [budgetLineItems, setBudgetLineItems] = useState<BudgetLineItem[]>([])
   const [income, setIncome] = useState<IncomeEntry[]>([])
   const [aidFilters, setAidFilters] = useState<Set<BudgetAidFilter>>(() => loadStoredBudgetAidFilters())
   const [chatExpanded, setChatExpanded] = useState(false)
-  const [chartUnit, setChartUnit] = useState<ChartUnit>(() => {
-    const stored = localStorage.getItem(CHART_UNIT_KEY)
-    return stored === 'day' || stored === 'week' || stored === 'month' ? stored : 'week'
-  })
+
 
   useEffect(() => {
+    let cancelled = false
     Promise.all([
       window.api.getTransactions(),
       window.api.getBudgetLineItems(),
       window.api.getIncomeEntries()
     ]).then(([nextTransactions, nextBudgetLines, nextIncome]) => {
+      if (cancelled) return
+      setLoadError(false)
+      setLoading(false)
       setTransactions(nextTransactions)
       setBudgetLineItems(nextBudgetLines)
       setIncome(nextIncome)
-    })
-  }, [dataVersion])
+    }).catch(() => { if (!cancelled) { setLoadError(true); setLoading(false) } })
+    return () => { cancelled = true }
+  }, [dataVersion, retry])
 
   useEffect(() => {
     return subscribeBudgetAidFilters(() => setAidFilters(loadStoredBudgetAidFilters()))
   }, [])
-
-  useEffect(() => localStorage.setItem(CHART_UNIT_KEY, chartUnit), [chartUnit])
 
   const { start, end } = getDisplayPeriodBounds(anchor, period)
   const periodSpent = useMemo(() => {
@@ -152,16 +100,23 @@ export function Analytics() {
     return scaleMonthlyAmountToPeriod(monthlyBudget, period)
   }, [monthlyBudget, period])
 
-  const chartData = useMemo(
-    () => buildIncomeSpendChartData(transactions, income, anchor, chartUnit),
-    [anchor, chartUnit, income, transactions]
+  const previousAnchor = stepDisplayAnchor(anchor, period, -1)
+  const previousBounds = getDisplayPeriodBounds(previousAnchor, period)
+  const series = useMemo(
+    () => buildAnalyticsPeriod(transactions, income, { start, end }, { start: previousBounds.start, end: previousBounds.end }, period),
+    [transactions, income, start, end, previousBounds.start, previousBounds.end, period]
   )
+  const chartData: ChartPoint[] = useMemo(() => series.points.map(point => ({
+    label: point.label, start: point.start, end: point.end,
+    spend: point.spend / 100, income: point.income / 100,
+    spendCents: point.spend, incomeCents: point.income
+  })), [series])
   const chat = getChat('dashboard')
   const fadeHeight = chatExpanded ? Math.min(chat.height + 128, 680) : 96
 
   return (
     <div className="relative h-full overflow-hidden bg-white dark:bg-zinc-950">
-      <div className="h-full overflow-y-auto px-8 py-8 pb-28">
+      <div className="h-full overflow-y-auto px-4 py-8 sm:px-8 pb-28">
         <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
           <div>
             <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">Analytics</h1>
@@ -188,50 +143,42 @@ export function Analytics() {
           </div>
         </div>
 
-        <div className="mt-5 grid grid-cols-4 gap-3">
+        {!loading && !loadError && <div className="mt-5 grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))' }}>
           <StatCard label={`Spent this ${period}`} value={formatCurrency(periodSpent)} />
           <StatCard label={`Budget this ${period}`} value={formatCurrency(periodBudget)} aidFilters={aidFilters} />
           <StatCard label={`Income this ${period}`} value={formatCurrency(periodIncome)} accent="text-emerald-600" />
           <StatCard label="Net" value={formatCurrency(periodIncome - periodSpent)} accent={periodIncome - periodSpent >= 0 ? 'text-emerald-600' : 'text-red-600'} />
-        </div>
+        </div>}
 
-        <section className="mt-5 rounded-xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-700 dark:bg-zinc-900">
+        {loadError ? <div role="alert" className="mt-5 rounded-xl border border-rose-200 p-5 text-sm text-rose-600">Could not load analytics. <button type="button" className="underline" onClick={() => { setLoading(true); setLoadError(false); setRetry(value => value + 1) }}>Retry</button></div> : loading ? <div role="status" className="mt-5 p-5 text-sm text-zinc-500">Loading analytics…</div> : <AnalyticsCarousel series={series} income={income} period={period} periodLabel={formatDisplayAnchor(anchor, period)} previousPeriodLabel={formatDisplayAnchor(previousAnchor, period)}>
+        <section className="mt-0 rounded-xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-700 dark:bg-zinc-900">
           <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Income vs. spend</h2>
               <p className="mt-1 text-[12px] text-zinc-500 dark:text-zinc-400">
-                {chartUnit === 'day'
-                  ? 'One bar pair per day for the selected month.'
-                  : chartUnit === 'week'
-                    ? 'One bar pair per week across the last six months.'
-                    : 'One bar pair per month across the last twelve months.'}
+                {period === 'year' ? 'Monthly' : 'Daily'} income and spending for {formatDisplayAnchor(anchor, period)}.
               </p>
             </div>
-            <div className="flex rounded-full bg-zinc-100 p-1 text-[12px] dark:bg-zinc-800" role="group" aria-label="Chart time unit">
-              {CHART_UNITS.map((unit) => (
-                <SegmentedButton key={unit.id} active={chartUnit === unit.id} onClick={() => setChartUnit(unit.id)}>
-                  {unit.label}
-                </SegmentedButton>
-              ))}
-            </div>
+
           </div>
           <div className="mb-4 flex items-center gap-4 text-[11px] font-medium text-zinc-600 dark:text-zinc-300">
             <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" />Income</span>
             <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-rose-500" />Spend</span>
           </div>
-          <div className="h-[340px]">
+          {!series.selected.hasRecords ? <p className="py-20 text-center text-sm text-zinc-500">No income or spending records in the selected period.</p> : <div className="h-[340px]">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={chartData} margin={{ left: 12, right: 20, top: 8, bottom: 0 }} barGap={5} barCategoryGap="22%">
-                <CartesianGrid stroke="#e4e4e7" vertical={false} />
-                <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#71717a' }} axisLine={false} tickLine={false} interval={chartUnit === 'day' ? 'preserveStartEnd' : 0} minTickGap={12} />
+                <CartesianGrid stroke="var(--analytics-grid)" vertical={false} />
+                <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#71717a' }} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={12} />
                 <YAxis tickFormatter={(value) => `$${value.toLocaleString()}`} tick={{ fontSize: 11, fill: '#71717a' }} axisLine={false} tickLine={false} width={58} />
                 <Tooltip content={(props) => <IncomeSpendTooltip {...props} />} cursor={{ fill: 'rgba(113, 113, 122, 0.08)' }} />
                 <Bar dataKey="income" name="Income" fill="#10b981" radius={[5, 5, 0, 0]} maxBarSize={42} />
                 <Bar dataKey="spend" name="Spend" fill="#f43f5e" radius={[5, 5, 0, 0]} maxBarSize={42} />
               </BarChart>
             </ResponsiveContainer>
-          </div>
+          </div>}
         </section>
+        </AnalyticsCarousel>}
       </div>
       <div className="pointer-events-none absolute inset-x-8 bottom-4 z-20">
         <div

@@ -42,3 +42,23 @@ body {
 .dark ::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.25);
 }
+
+/* Match the existing Analytics surfaces in both app themes. */
+:root {
+  --analytics-grid: #e4e4e7;
+  --analytics-tooltip: #ffffff;
+  --analytics-text: #18181b;
+}
+.dark {
+  --analytics-grid: #3f3f46;
+  --analytics-tooltip: #18181b;
+  --analytics-text: #f4f4f5;
+}
+@keyframes analytics-enter {
+  from { opacity: 0; transform: translateX(8px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+.analytics-slide { animation: analytics-enter 180ms ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .analytics-slide { animation: none; }
+}

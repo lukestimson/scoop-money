@@ -10,6 +10,8 @@ import { formatCurrency, parseCurrencyInput } from '../lib/currency'
 import { calculateIncomeTaxes } from '../lib/income'
 import { computeLivingExpensesMetrics } from '../lib/livingExpensesMetrics'
 import { ChatBox } from './ChatBox'
+import { PeriodComposition } from './PeriodComposition'
+import { buildPeriodComposition } from '../lib/periodComposition'
 import { BudgetAidIndicators } from './BudgetAidIndicators'
 import { IncomeNotesPanel, type IncomeNotesPanelHandle } from './IncomeNotesPanel'
 import { IncomeTypeField, INCOME_TYPE_COLOR_EDITOR_SELECTOR, INCOME_TYPE_MENU_SELECTOR } from './IncomeTypeField'
@@ -329,7 +331,7 @@ export function IncomeActual() {
     [end, entries, start]
   )
   const incomeTypeOptions = useMemo(() => buildIncomeTypeOptions(entries, customIncomeTypes, hiddenIncomeTypes), [customIncomeTypes, entries, hiddenIncomeTypes])
-  const periodIncomeTypeOptions = useMemo(() => buildPeriodIncomeTypeOptions(periodEntries, hiddenIncomeTypes), [hiddenIncomeTypes, periodEntries])
+  const periodIncomeTypeOptions = useMemo(() => buildPeriodIncomeTypeOptions(periodEntries), [periodEntries])
   const visibleEntries = useMemo(
     () =>
       periodEntries.filter((entry) => {
@@ -400,6 +402,8 @@ export function IncomeActual() {
     setSelectedTypes((current) => current.filter((type) => periodIncomeTypeOptions.includes(type)))
   }, [periodIncomeTypeOptions])
 
+  const incomeComposition = useMemo(() => buildPeriodComposition(periodEntries.map(entry => ({ label: resolveIncomeType(entry) || 'Unspecified', cents: entry.amount }))), [periodEntries])
+
   const periodTotal = periodEntries.reduce((sum, entry) => sum + entry.amount, 0)
   const visibleTotal = visibleEntries.reduce((sum, entry) => sum + entry.amount, 0)
   const periodTipTotal = periodEntries.reduce((sum, entry) => sum + (entry.tip ?? 0), 0)
@@ -408,6 +412,26 @@ export function IncomeActual() {
   function toggleType(type: string): void {
     setSelectedTypes((current) => current.includes(type) ? current.filter((item) => item !== type) : [...current, type])
   }
+
+  useEffect(() => {
+    if (entries.length === 0) return
+    const usedTypes = new Set(entries.map((e) => resolveIncomeType(e)).filter(Boolean))
+    setHiddenIncomeTypes((current) => {
+      let changed = false
+      const next = new Set(current)
+      for (const type of current) {
+        if (usedTypes.has(type) || DEFAULT_INCOME_TYPES.includes(type as (typeof DEFAULT_INCOME_TYPES)[number])) {
+          next.delete(type)
+          changed = true
+        }
+      }
+      if (changed) {
+        saveHiddenIncomeTypes(next)
+        return next
+      }
+      return current
+    })
+  }, [entries])
 
   const registerCustomIncomeType = useCallback((type: string): void => {
     const trimmed = type.trim()
@@ -430,6 +454,8 @@ export function IncomeActual() {
   const unregisterCustomIncomeType = useCallback((type: string): void => {
     const trimmed = type.trim()
     if (!trimmed) return
+    if (DEFAULT_INCOME_TYPES.includes(trimmed as (typeof DEFAULT_INCOME_TYPES)[number])) return
+
     setCustomIncomeTypes((current) => {
       const next = current.filter((item) => item !== trimmed)
       localStorage.setItem(INCOME_CUSTOM_TYPES_KEY, JSON.stringify(next))
@@ -621,6 +647,8 @@ export function IncomeActual() {
               </div>
             </div>
           </div>
+
+          <PeriodComposition kind="income" composition={incomeComposition} periodLabel={formatDisplayAnchor(anchor, period)} />
 
           <div className="min-w-0">
               {periodIncomeTypeOptions.length > 0 ? (
@@ -1783,18 +1811,24 @@ function saveHiddenIncomeTypes(types: Set<string>): void {
 
 function buildIncomeTypeOptions(entries: IncomeEntry[], customTypes: string[], hiddenTypes: Set<string>): string[] {
   const values = new Set<string>([...DEFAULT_INCOME_TYPES, ...customTypes])
+  const usedTypes = new Set<string>()
   for (const entry of entries) {
     const resolved = resolveIncomeType(entry)
-    if (resolved) values.add(resolved)
+    if (resolved) {
+      values.add(resolved)
+      usedTypes.add(resolved)
+    }
   }
-  return [...values].filter((type) => !hiddenTypes.has(type)).sort((a, b) => a.localeCompare(b))
+  return [...values]
+    .filter((type) => DEFAULT_INCOME_TYPES.includes(type as (typeof DEFAULT_INCOME_TYPES)[number]) || usedTypes.has(type) || !hiddenTypes.has(type))
+    .sort((a, b) => a.localeCompare(b))
 }
 
-function buildPeriodIncomeTypeOptions(entries: IncomeEntry[], hiddenTypes: Set<string>): string[] {
+function buildPeriodIncomeTypeOptions(entries: IncomeEntry[]): string[] {
   const values = new Set<string>()
   for (const entry of entries) {
     const resolved = resolveIncomeType(entry)
-    if (resolved && !hiddenTypes.has(resolved)) values.add(resolved)
+    if (resolved) values.add(resolved)
   }
   return [...values].sort((a, b) => a.localeCompare(b))
 }

@@ -159,11 +159,11 @@ function IncomeSourcesWidget({ entries }: { entries: IncomeEntry[] }) {
   const chartHeightPx = 156
 
   return (
-    <div className="flex h-full w-full flex-col rounded-[20px] bg-[#1c1c1e] p-6 shadow-sm">
-      <h2 className="mb-3 text-sm font-semibold uppercase tracking-[0.12em] text-white">Income Source</h2>
+    <div className="flex h-full w-full flex-col rounded-[20px] border border-zinc-200/80 bg-white/70 p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900/60">
+      <h2 className="mb-3 text-sm font-semibold uppercase tracking-[0.12em] text-zinc-700 dark:text-zinc-200">Income Source</h2>
       <div className="flex min-h-[156px] flex-1 items-end justify-between gap-4 pb-2">
         {sourceTotals.length === 0 ? (
-          <div className="flex h-full w-full items-center justify-center text-sm text-zinc-500">No income this period</div>
+          <div className="flex h-full w-full items-center justify-center text-sm text-zinc-500 dark:text-zinc-400">No income this period</div>
         ) : (
           sourceTotals.map(([source, total]) => {
             const fraction = totalIncome > 0 ? total / totalIncome : 0
@@ -171,7 +171,7 @@ function IncomeSourcesWidget({ entries }: { entries: IncomeEntry[] }) {
             const colorHex = resolveIncomeTypeColorHex(source)
             return (
               <div key={source} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2">
-                <div className="text-sm font-bold text-white">{formatCurrencyNoCents(total)}</div>
+                <div className="text-sm font-bold text-zinc-900 dark:text-zinc-100">{formatCurrencyNoCents(total)}</div>
                 <div
                   className="w-full max-w-[40px] rounded-sm"
                   style={{
@@ -179,7 +179,7 @@ function IncomeSourcesWidget({ entries }: { entries: IncomeEntry[] }) {
                     height: `${heightPx}px`
                   }}
                 />
-                <div className="mt-1 line-clamp-2 text-center text-[11px] font-medium leading-tight text-white">
+                <div className="mt-1 line-clamp-2 text-center text-[11px] font-medium leading-tight text-zinc-600 dark:text-zinc-300">
                   {source}
                 </div>
               </div>
@@ -205,11 +205,11 @@ function ExpenseTypesWidget({ transactions, start, end }: { transactions: Transa
   const chartHeightPx = 156
 
   return (
-    <div className="flex h-full w-full flex-col rounded-[20px] bg-[#1c1c1e] p-6 shadow-sm">
-      <h2 className="mb-3 text-sm font-semibold uppercase tracking-[0.12em] text-white">Expense Type</h2>
+    <div className="flex h-full w-full flex-col rounded-[20px] border border-zinc-200/80 bg-white/70 p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900/60">
+      <h2 className="mb-3 text-sm font-semibold uppercase tracking-[0.12em] text-zinc-700 dark:text-zinc-200">Expense Type</h2>
       <div className="flex min-h-[156px] flex-1 items-end justify-between gap-4 pb-2">
         {categoryTotals.length === 0 ? (
-          <div className="flex h-full w-full items-center justify-center text-sm text-zinc-500">No expenses this period</div>
+          <div className="flex h-full w-full items-center justify-center text-sm text-zinc-500 dark:text-zinc-400">No expenses this period</div>
         ) : (
           categoryTotals.map(([category, total]) => {
             const fraction = totalSpend > 0 ? total / totalSpend : 0
@@ -217,7 +217,7 @@ function ExpenseTypesWidget({ transactions, start, end }: { transactions: Transa
             const colorHex = resolveExpenseCategoryColorHex(category)
             return (
               <div key={category} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2">
-                <div className="text-sm font-bold text-white">{formatCurrencyNoCents(total)}</div>
+                <div className="text-sm font-bold text-zinc-900 dark:text-zinc-100">{formatCurrencyNoCents(total)}</div>
                 <div
                   className="w-full max-w-[40px] rounded-sm"
                   style={{
@@ -225,7 +225,7 @@ function ExpenseTypesWidget({ transactions, start, end }: { transactions: Transa
                     height: `${heightPx}px`
                   }}
                 />
-                <div className="mt-1 line-clamp-2 text-center text-[11px] font-medium leading-tight text-white">
+                <div className="mt-1 line-clamp-2 text-center text-[11px] font-medium leading-tight text-zinc-600 dark:text-zinc-300">
                   {category}
                 </div>
               </div>
