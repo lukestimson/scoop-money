@@ -141,3 +141,16 @@ export function budgetMeterScale(spent: number, budget: number): { budgetPos: nu
     overPos: (Math.max(0, used - budget) / domain) * 100
   }
 }
+
+/** How far past the pie's edge an overspent slice may spill, as a multiple of the radius. */
+export const PIE_OVERFLOW_CAP = 1.25
+
+/**
+ * Radius (as a multiple of the pie radius) that a slice's spending fills when area tracks
+ * spending: half the budget spent fills half the slice's area. Over budget it passes 1,
+ * capped at PIE_OVERFLOW_CAP so a huge overspend still fits the drawing.
+ */
+export function pieFillRadius(spent: number, budget: number): number {
+  if (budget <= 0) return spent > 0 ? 1 : 0
+  return Math.min(PIE_OVERFLOW_CAP, Math.sqrt(Math.max(0, spent) / budget))
+}

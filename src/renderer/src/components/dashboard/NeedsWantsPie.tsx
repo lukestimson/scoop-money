@@ -1,80 +1,132 @@
+import { useId } from 'react'
 import type { SpendingBreakdownMetrics } from '../../lib/spendingBreakdownMetrics'
+import { PIE_OVERFLOW_CAP, pieFillRadius } from '../../lib/dashboardMetrics'
 import { formatCurrency } from '../../lib/currency'
 import { formatShare, formatWhole } from './format'
 
-const SIZE = 96
-const R = SIZE / 2
+const R = 42
+const EDGE = Math.ceil(R * PIE_OVERFLOW_CAP) + 2
+const SIZE = EDGE * 2
 
-/** Same hues as the Needs and Wants filters on the Budget page. */
-const SLICES = {
-  needs: { label: 'Needs', fill: 'fill-emerald-500 dark:fill-emerald-400', swatch: 'bg-emerald-500 dark:bg-emerald-400' },
-  wants: { label: 'Wants', fill: 'fill-violet-500 dark:fill-violet-400', swatch: 'bg-violet-500 dark:bg-violet-400' }
+/** Needs are blue and wants orange. Pale = budget left, base = spent within budget, deep hatch = over budget. */
+const TONES = {
+  needs: {
+    label: 'Needs',
+    pale: 'fill-[#c4dcf8] dark:fill-[#1d3a5e]',
+    base: 'fill-[#2a78d6] dark:fill-[#3987e5]',
+    hatchBack: 'fill-[#104281] dark:fill-[#0f3566]',
+    hatchStripe: 'fill-[#4f8fe0] dark:fill-[#7cb2f2]',
+    swatch: 'bg-[#2a78d6] dark:bg-[#3987e5]'
+  },
+  wants: {
+    label: 'Wants',
+    pale: 'fill-[#f9d2bf] dark:fill-[#4a2616]',
+    base: 'fill-[#eb6834] dark:fill-[#d95926]',
+    hatchBack: 'fill-[#9a3a12] dark:fill-[#7a2c0c]',
+    hatchStripe: 'fill-[#e08a62] dark:fill-[#f39a70]',
+    swatch: 'bg-[#eb6834] dark:bg-[#d95926]'
+  }
 } as const
 
-function slicePath(startAngle: number, endAngle: number): string {
-  const point = (angle: number): string => `${R + R * Math.sin(angle)} ${R - R * Math.cos(angle)}`
-  const largeArc = endAngle - startAngle > Math.PI ? 1 : 0
-  return `M ${R} ${R} L ${point(startAngle)} A ${R} ${R} 0 ${largeArc} 1 ${point(endAngle)} Z`
+type Tone = (typeof TONES)[keyof typeof TONES]
+
+function point(radius: number, angle: number): string {
+  return `${radius * Math.sin(angle)} ${-radius * Math.cos(angle)}`
 }
 
-function LegendRow({ slice, spent, budget, share }: { slice: (typeof SLICES)[keyof typeof SLICES]; spent: number; budget: number; share: number }): React.JSX.Element {
+/** A wedge from the center, or a ring segment when `inner` is above zero. */
+function wedgePath(inner: number, outer: number, start: number, end: number): string {
+  if (end - start >= Math.PI * 2 - 1e-6) {
+    const full = `M 0 ${-outer} A ${outer} ${outer} 0 1 1 0 ${outer} A ${outer} ${outer} 0 1 1 0 ${-outer} Z`
+    return inner > 0 ? `${full} M 0 ${-inner} A ${inner} ${inner} 0 1 0 0 ${inner} A ${inner} ${inner} 0 1 0 0 ${-inner} Z` : full
+  }
+  const large = end - start > Math.PI ? 1 : 0
+  const outerArc = `${point(outer, start)} A ${outer} ${outer} 0 ${large} 1 ${point(outer, end)}`
+  if (inner <= 0) return `M 0 0 L ${outerArc} Z`
+  return `M ${point(inner, start)} L ${outerArc} L ${point(inner, end)} A ${inner} ${inner} 0 ${large} 0 ${point(inner, start)} Z`
+}
+
+function Slice({ tone, spent, budget, start, end, hatchId }: { tone: Tone; spent: number; budget: number; start: number; end: number; hatchId: string }): React.JSX.Element {
+  const fill = pieFillRadius(spent, budget) * R
+  const over = fill > R
+  const summary = `${tone.label}: ${formatCurrency(spent)}${budget > 0 ? ` of ${formatCurrency(budget)}` : ''}`
+  return (
+    <g>
+      <title>{summary}</title>
+      <path d={wedgePath(0, R, start, end)} className={over ? tone.base : tone.pale} />
+      {!over && fill > 0 ? <path d={wedgePath(0, fill, start, end)} className={tone.base} /> : null}
+      {over ? <path d={wedgePath(R, fill, start, end)} fill={`url(#${hatchId})`} /> : null}
+    </g>
+  )
+}
+
+function LegendRow({ tone, spent, budget }: { tone: Tone; spent: number; budget: number }): React.JSX.Element {
   const over = budget > 0 && spent > budget
   return (
     <div className="min-w-0">
       <div className="flex items-center justify-between gap-3">
         <span className="flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-200">
-          <span className={`h-2.5 w-2.5 shrink-0 rounded-[3px] ${slice.swatch}`} aria-hidden />
-          {slice.label}
+          <span className={`h-2.5 w-2.5 shrink-0 rounded-[3px] ${tone.swatch}`} aria-hidden />
+          {tone.label}
         </span>
-        <span className="text-[11px] tabular-nums text-zinc-500 dark:text-zinc-400">{formatShare(share)}</span>
+        {budget > 0 ? (
+          <span className={`whitespace-nowrap text-[11px] tabular-nums ${over ? 'font-medium text-rose-600 dark:text-rose-400' : 'text-zinc-500 dark:text-zinc-400'}`}>
+            {formatShare(spent / budget)} used
+          </span>
+        ) : null}
       </div>
-      <div className="mt-0.5 pl-[18px] text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
+      <div className="mt-0.5 whitespace-nowrap pl-[18px] text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
         <span className={`text-sm font-medium ${over ? 'text-rose-600 dark:text-rose-400' : 'text-zinc-900 dark:text-zinc-100'}`}>{formatWhole(spent)}</span>
         {budget > 0 ? ` of ${formatWhole(budget)}` : ''}
-        {over ? <span className="text-rose-600 dark:text-rose-400"> (over)</span> : null}
+        {over ? <span className="text-rose-600 dark:text-rose-400"> ({formatWhole(spent - budget)} over)</span> : null}
       </div>
     </div>
   )
 }
 
-/** Two-slice pie of this period's spending split into needs and wants. */
+/**
+ * One pie split by the needs and wants budgets. Each slice fills from the center by area
+ * as money is spent, leaving a pale band of budget left; overspending spills past the
+ * pie's edge in a dark hatch. Without budgets the slices fall back to the spending split.
+ */
 export function NeedsWantsPie({ split }: { split: SpendingBreakdownMetrics }): React.JSX.Element {
+  const idBase = useId().replace(/[^a-zA-Z0-9_-]/g, '')
   const needs = Math.max(0, split.needsSpent)
   const wants = Math.max(0, split.wantsSpent)
-  const total = needs + wants
-  const needsShare = total > 0 ? needs / total : 0
-  const wantsShare = total > 0 ? wants / total : 0
-  const needsEnd = needsShare * Math.PI * 2
+  const hasBudget = split.needsBudget + split.wantsBudget > 0
+  const needsWeight = hasBudget ? split.needsBudget : needs
+  const wantsWeight = hasBudget ? split.wantsBudget : wants
+  const total = needsWeight + wantsWeight
+  const needsEnd = total > 0 ? (needsWeight / total) * Math.PI * 2 : 0
 
   return (
-    <div className="flex items-center gap-5">
-      <svg
-        width={SIZE}
-        height={SIZE}
-        viewBox={`0 0 ${SIZE} ${SIZE}`}
-        role="img"
-        aria-label={total > 0 ? `Needs ${formatCurrency(needs)}, wants ${formatCurrency(wants)}` : 'No spending yet'}
-        className="shrink-0"
-      >
+    <div className="flex items-center gap-4">
+      <svg width={SIZE} height={SIZE} viewBox={`${-EDGE} ${-EDGE} ${SIZE} ${SIZE}`} className="shrink-0 overflow-visible" role="img" aria-label={`Needs ${formatCurrency(needs)}, wants ${formatCurrency(wants)}`}>
+        <defs>
+          {(['needs', 'wants'] as const).map((key) => (
+            <pattern key={key} id={`${idBase}-${key}`} width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+              <rect width="4" height="4" className={TONES[key].hatchBack} />
+              <rect width="1.5" height="4" className={TONES[key].hatchStripe} />
+            </pattern>
+          ))}
+        </defs>
         {total === 0 ? (
-          <circle cx={R} cy={R} r={R} className="fill-zinc-100 dark:fill-zinc-800" />
-        ) : needsShare === 1 || wantsShare === 1 ? (
-          <circle cx={R} cy={R} r={R} className={needsShare === 1 ? SLICES.needs.fill : SLICES.wants.fill} />
+          <circle r={R} className="fill-zinc-100 dark:fill-zinc-800" />
         ) : (
-          // A 2px surface-colored stroke keeps the two slices visibly apart.
+          // A 2px surface-colored stroke keeps slices and layers visibly apart.
           <g className="stroke-white dark:stroke-[#121214]" strokeWidth={2} strokeLinejoin="round">
-            <path d={slicePath(0, needsEnd)} className={SLICES.needs.fill}>
-              <title>{`Needs: ${formatCurrency(needs)}`}</title>
-            </path>
-            <path d={slicePath(needsEnd, Math.PI * 2)} className={SLICES.wants.fill}>
-              <title>{`Wants: ${formatCurrency(wants)}`}</title>
-            </path>
+            {needsWeight > 0 ? (
+              <Slice tone={TONES.needs} spent={needs} budget={hasBudget ? split.needsBudget : needs} start={0} end={needsEnd} hatchId={`${idBase}-needs`} />
+            ) : null}
+            {wantsWeight > 0 ? (
+              <Slice tone={TONES.wants} spent={wants} budget={hasBudget ? split.wantsBudget : wants} start={needsEnd} end={Math.PI * 2} hatchId={`${idBase}-wants`} />
+            ) : null}
           </g>
         )}
       </svg>
       <div className="flex min-w-0 flex-1 flex-col gap-3">
-        <LegendRow slice={SLICES.needs} spent={needs} budget={split.needsBudget} share={needsShare} />
-        <LegendRow slice={SLICES.wants} spent={wants} budget={split.wantsBudget} share={wantsShare} />
+        <LegendRow tone={TONES.needs} spent={needs} budget={split.needsBudget} />
+        <LegendRow tone={TONES.wants} spent={wants} budget={split.wantsBudget} />
       </div>
     </div>
   )

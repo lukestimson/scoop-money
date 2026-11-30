@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  PIE_OVERFLOW_CAP,
+  pieFillRadius,
   BUDGET_MARK,
   budgetMeterScale,
   comparableRange,
@@ -125,4 +127,14 @@ test('budget meter leaves headroom so overspending shows past the budget line', 
   assert.ok(wayOver.budgetPos < BUDGET_MARK * 100)
 
   assert.deepEqual(budgetMeterScale(50, 0), { budgetPos: 0, withinPos: 0, overPos: 0 })
+})
+
+test('pie fill radius tracks spending by area and caps the overflow', () => {
+  assert.equal(pieFillRadius(25, 100), 0.5)
+  assert.equal(pieFillRadius(100, 100), 1)
+  assert.ok(Math.abs(pieFillRadius(121, 100) - 1.1) < 1e-9)
+  assert.equal(pieFillRadius(1000, 100), PIE_OVERFLOW_CAP)
+  assert.equal(pieFillRadius(-5, 100), 0)
+  assert.equal(pieFillRadius(50, 0), 1)
+  assert.equal(pieFillRadius(0, 0), 0)
 })

@@ -18,7 +18,7 @@ export function BudgetCard({
   const over = budget > 0 && remaining < 0
 
   return (
-    <div className="grid flex-1 gap-6 md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] md:items-center">
+    <div className="grid flex-1 gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] md:items-center">
       <div className="min-w-0">
         {budget > 0 ? (
           <>
