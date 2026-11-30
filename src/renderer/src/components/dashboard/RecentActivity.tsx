@@ -7,7 +7,7 @@ export function RecentActivity({ transactions }: { transactions: Transaction[] }
   if (transactions.length === 0) return <EmptyNote>No transactions in this period.</EmptyNote>
 
   return (
-    <ul className="-mx-2 grid flex-1 gap-x-6 md:grid-cols-2">
+    <ul className="-mx-2 grid flex-1 gap-x-6 md:grid-cols-2 lg:grid-cols-3">
       {transactions.map((tx) => {
         const isOffset = tx.amount > 0
         const category = tx.mapped_category?.trim() || 'Uncategorized'

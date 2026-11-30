@@ -33,7 +33,7 @@ import { PeriodChange } from './dashboard/PeriodChange'
 import { RecentActivity } from './dashboard/RecentActivity'
 import { SourceBars, type Comparison } from './dashboard/SourceBars'
 
-const RECENT_LIMIT = 8
+const RECENT_LIMIT = 6
 const ALL_ROWS = Number.POSITIVE_INFINITY
 const EXPAND_KEY = 'scoop_dashboard_spending_expand'
 
@@ -106,17 +106,15 @@ function DashboardSkeleton(): React.JSX.Element {
   const block = 'rounded-2xl bg-zinc-100 motion-safe:animate-pulse dark:bg-zinc-900'
   return (
     <div aria-busy="true" aria-label="Loading dashboard" className="space-y-4">
-      <div className="grid gap-4 xl:grid-cols-3">
-        <div className="space-y-4 xl:col-span-2">
-          <div className={`h-64 ${block}`} />
-          <div className={`h-64 ${block}`} />
-        </div>
-        <div className={`h-[528px] ${block}`} />
+      <div className="grid gap-4 lg:grid-cols-2">
+        <div className={`h-56 ${block}`} />
+        <div className={`h-56 ${block}`} />
       </div>
-      <div className="grid gap-4 xl:grid-cols-3">
-        <div className={`h-60 xl:col-span-2 ${block}`} />
-        <div className={`h-60 ${block}`} />
+      <div className="grid gap-4 lg:grid-cols-3">
+        <div className={`h-44 lg:col-span-2 ${block}`} />
+        <div className={`h-44 ${block}`} />
       </div>
+      <div className={`h-40 ${block}`} />
     </div>
   )
 }
@@ -255,10 +253,10 @@ export function Dashboard() {
 
   return (
     <div className="h-full overflow-y-auto bg-white dark:bg-zinc-950">
-      <div className="mx-auto max-w-[1240px] px-8 py-8">
+      <div className="mx-auto max-w-[1240px] px-8 py-6">
         {/* Container queries keep the controls top right: one row when there is room, stacked
             right-aligned rows when narrower, and below the totals only as a last resort. */}
-        <div className="@container mb-8">
+        <div className="@container mb-6">
           <header className="flex flex-col gap-4 @md:flex-row @md:items-start @md:justify-between">
             <div className="min-w-0 flex-1">
               <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">Dashboard</h1>
@@ -353,36 +351,35 @@ export function Dashboard() {
           </div>
         ) : (
           <div className="space-y-4">
-            <div className="grid gap-4 xl:grid-cols-3">
-              <div className="flex min-w-0 flex-col gap-4 xl:col-span-2">
-                <Panel title="Income by source">
-                  <SourceBars ranked={incomeSources} hue="green" restNoun={['source', 'sources']} emptyText="No income in this period." ariaLabel="Income by source" comparison={incomeComparison} />
-                </Panel>
-                <Panel title="Spending by category">
-                  <SourceBars
-                    ranked={categories}
-                    hue="red"
-                    restNoun={['category', 'categories']}
-                    emptyText="No spending in this period."
-                    ariaLabel="Spending by category"
-                    comparison={categoryComparison}
-                    expandStorageKey={EXPAND_KEY}
-                  />
-                </Panel>
-              </div>
-              <Panel title="Budget" meta={<BudgetAidIndicators filters={aidFilters} />}>
-                <BudgetCard spend={totals.spend} budget={budget} split={split} periodName={name} />
+            <div className="grid gap-4 lg:grid-cols-2">
+              <Panel title="Income by source">
+                <SourceBars ranked={incomeSources} hue="green" restNoun={['source', 'sources']} emptyText="No income in this period." ariaLabel="Income by source" comparison={incomeComparison} />
+              </Panel>
+              <Panel title="Spending by category">
+                <SourceBars
+                  ranked={categories}
+                  hue="red"
+                  restNoun={['category', 'categories']}
+                  emptyText="No spending in this period."
+                  ariaLabel="Spending by category"
+                  comparison={categoryComparison}
+                  expandStorageKey={EXPAND_KEY}
+                />
               </Panel>
             </div>
 
-            <div className="grid gap-4 xl:grid-cols-3">
-              <Panel title="Recent activity" className="xl:col-span-2" action={<PanelLink onClick={() => setActiveNav('transactions')}>All transactions</PanelLink>}>
-                <RecentActivity transactions={recent} />
+            <div className="grid gap-4 lg:grid-cols-3">
+              <Panel title="Budget" className="lg:col-span-2" meta={<BudgetAidIndicators filters={aidFilters} />}>
+                <BudgetCard spend={totals.spend} budget={budget} split={split} periodName={name} />
               </Panel>
               <Panel title="Needs attention">
                 <AttentionList overBudget={overBudget} overBudgetLabel={budgetCheck.label} needsReview={needsReview} onReview={() => setActiveNav('transactions')} />
               </Panel>
             </div>
+
+            <Panel title="Recent activity" action={<PanelLink onClick={() => setActiveNav('transactions')}>All transactions</PanelLink>}>
+              <RecentActivity transactions={recent} />
+            </Panel>
           </div>
         )}
       </div>

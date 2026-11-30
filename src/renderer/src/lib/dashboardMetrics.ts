@@ -122,3 +122,22 @@ export function countNeedsReview(transactions: Array<Dated & { mapped_category?:
     return category === '' || category === 'Uncategorized'
   }).length
 }
+
+/**
+ * Where the budget line sits on the meter while spending is within budget. The space to
+ * its right is headroom, so overspending visibly runs past the line instead of just
+ * filling the bar. Past the headroom the scale stretches and the line moves left.
+ */
+export const BUDGET_MARK = 0.85
+
+/** Positions (percent of track) for the budget line, the within-budget fill and the overage. */
+export function budgetMeterScale(spent: number, budget: number): { budgetPos: number; withinPos: number; overPos: number } {
+  if (budget <= 0) return { budgetPos: 0, withinPos: 0, overPos: 0 }
+  const used = Math.max(0, spent)
+  const domain = Math.max(budget / BUDGET_MARK, used)
+  return {
+    budgetPos: (budget / domain) * 100,
+    withinPos: (Math.min(used, budget) / domain) * 100,
+    overPos: (Math.max(0, used - budget) / domain) * 100
+  }
+}

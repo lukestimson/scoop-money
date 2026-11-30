@@ -18,22 +18,22 @@ export function BudgetCard({
   const over = budget > 0 && remaining < 0
 
   return (
-    <div className="flex flex-1 flex-col gap-6">
-      <div>
+    <div className="grid flex-1 gap-6 md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] md:items-center">
+      <div className="min-w-0">
         {budget > 0 ? (
           <>
             <div className="text-xs text-zinc-500 dark:text-zinc-400">{over ? 'Over budget by' : 'Left to spend'}</div>
             <div className={`mt-1 text-2xl font-semibold tracking-tight tabular-nums ${over ? 'text-rose-600 dark:text-rose-400' : 'text-zinc-900 dark:text-zinc-50'}`}>
               {formatWhole(Math.abs(remaining))}
             </div>
-            <div className="mt-3">
+            <div className="mt-4">
               <BudgetMeter spent={spend} budget={budget} label={`Spent of ${periodName} budget`} />
             </div>
-            <div className="mt-2 flex justify-between gap-3 text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
+            <div className="mt-2.5 flex justify-between gap-3 text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
               <span>
                 {formatWhole(spend)} of {formatWhole(budget)}
               </span>
-              <span>{formatShare(Math.max(0, spend / budget))} used</span>
+              <span className={over ? 'font-medium text-rose-600 dark:text-rose-400' : undefined}>{formatShare(Math.max(0, spend / budget))} used</span>
             </div>
           </>
         ) : (
@@ -41,8 +41,8 @@ export function BudgetCard({
         )}
       </div>
 
-      <div className="border-t border-zinc-200/80 pt-5 dark:border-zinc-800">
-        <h3 className="mb-4 text-xs text-zinc-500 dark:text-zinc-400">Needs and wants</h3>
+      <div className="min-w-0 border-t border-zinc-200/80 pt-5 md:border-t-0 md:border-l md:pt-0 md:pl-6 dark:border-zinc-800">
+        <h3 className="mb-3 text-xs text-zinc-500 dark:text-zinc-400">Needs and wants</h3>
         <NeedsWantsPie split={split} />
       </div>
     </div>

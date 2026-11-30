@@ -2,7 +2,7 @@ import type { SpendingBreakdownMetrics } from '../../lib/spendingBreakdownMetric
 import { formatCurrency } from '../../lib/currency'
 import { formatShare, formatWhole } from './format'
 
-const SIZE = 120
+const SIZE = 96
 const R = SIZE / 2
 
 /** Same hues as the Needs and Wants filters on the Budget page. */
@@ -72,7 +72,7 @@ export function NeedsWantsPie({ split }: { split: SpendingBreakdownMetrics }): R
           </g>
         )}
       </svg>
-      <div className="flex min-w-0 flex-1 flex-col gap-4">
+      <div className="flex min-w-0 flex-1 flex-col gap-3">
         <LegendRow slice={SLICES.needs} spent={needs} budget={split.needsBudget} share={needsShare} />
         <LegendRow slice={SLICES.wants} spent={wants} budget={split.wantsBudget} share={wantsShare} />
       </div>

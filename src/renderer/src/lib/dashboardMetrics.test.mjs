@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  BUDGET_MARK,
+  budgetMeterScale,
   comparableRange,
   countNeedsReview,
   overBudgetCategories,
@@ -105,4 +107,22 @@ test('needs review counts blank and Uncategorized in range', () => {
     nov.end
   )
   assert.equal(count, 3)
+})
+
+test('budget meter leaves headroom so overspending shows past the budget line', () => {
+  const within = budgetMeterScale(50, 100)
+  assert.equal(within.budgetPos, BUDGET_MARK * 100)
+  assert.equal(within.withinPos, 50 * BUDGET_MARK)
+  assert.equal(within.overPos, 0)
+
+  const slightlyOver = budgetMeterScale(110, 100)
+  assert.equal(slightlyOver.budgetPos, BUDGET_MARK * 100)
+  assert.ok(slightlyOver.overPos > 0)
+  assert.ok(slightlyOver.budgetPos + slightlyOver.overPos < 100)
+
+  const wayOver = budgetMeterScale(300, 100)
+  assert.ok(Math.abs(wayOver.budgetPos + wayOver.overPos - 100) < 1e-9)
+  assert.ok(wayOver.budgetPos < BUDGET_MARK * 100)
+
+  assert.deepEqual(budgetMeterScale(50, 0), { budgetPos: 0, withinPos: 0, overPos: 0 })
 })

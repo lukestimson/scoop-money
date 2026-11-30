@@ -5,7 +5,7 @@
  */
 
 export const BASE_ROWS = 4
-export const ROW_HEIGHT = 36
+export const ROW_HEIGHT = 32
 export const STEP = 18
 export const MIN_ROW_HEIGHT = 22
 
