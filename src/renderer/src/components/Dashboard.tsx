@@ -3,9 +3,12 @@ import { format } from 'date-fns'
 import { getDisplayPeriodBounds, stepDisplayAnchor, formatDisplayAnchor, DisplayPeriod } from '../lib/dates'
 import type { BudgetItem, BudgetLineItem, IncomeEntry, Transaction } from '../../../types/money'
 import { resolveIncomeTypeColorHex, subscribeIncomeTypeColors } from '../lib/incomeTypeColors'
+import { categoryColors } from '../lib/categoryColors'
 import { useAppContext } from '../context/AppContext'
 import {
   getStoredBudgetType,
+  isParentalGovBudgetLine,
+  lineMonthlyForAidFilters,
   loadStoredBudgetAidFilters,
   scaleMonthlyAmountToPeriod,
   subscribeBudgetAidFilters,
@@ -13,18 +16,24 @@ import {
   type BudgetAidFilter
 } from '../lib/budget'
 import { computeSpendingBreakdown } from '../lib/spendingBreakdownMetrics'
-import { buildCashFlowSeries, cashFlowGranularity, rankAmounts, summarizePeriod } from '../lib/dashboardMetrics'
+import {
+  comparableRange,
+  countNeedsReview,
+  overBudgetCategories,
+  percentChange,
+  periodTotals,
+  rankAmounts
+} from '../lib/dashboardMetrics'
 import { BudgetAidIndicators } from './BudgetAidIndicators'
-import { BudgetSplit } from './dashboard/BudgetSplit'
-import { CashFlowChart } from './dashboard/CashFlowChart'
+import { AttentionList } from './dashboard/AttentionList'
+import { BudgetCard } from './dashboard/BudgetCard'
 import { Panel, PanelLink } from './dashboard/Panel'
-import { PeriodSummary } from './dashboard/PeriodSummary'
-import { RankedBreakdown } from './dashboard/RankedBreakdown'
+import { PeriodTotal } from './dashboard/PeriodTotal'
 import { RecentActivity } from './dashboard/RecentActivity'
+import { SourceBars } from './dashboard/SourceBars'
 
-const RECENT_LIMIT = 6
-const RANKED_LIMIT = 6
-const DAY_SECONDS = 86400
+const RECENT_LIMIT = 8
+const RANKED_LIMIT = 4
 
 function SegmentedButton({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
   return (
@@ -52,32 +61,34 @@ function ChevronIcon({ direction }: { direction: 'left' | 'right' }) {
 function periodName(anchor: Date, period: DisplayPeriod, start: number): string {
   if (period === 'week') return `the week of ${format(new Date(start * 1000), 'MMM d')}`
   if (period === 'year') return format(anchor, 'yyyy')
-  return format(anchor, 'MMMM yyyy')
+  return format(anchor, 'MMMM')
+}
+
+function previousPeriodLabel(previousAnchor: Date, period: DisplayPeriod): string {
+  if (period === 'week') return 'last week'
+  if (period === 'year') return format(previousAnchor, 'yyyy')
+  return format(previousAnchor, 'MMM')
+}
+
+const incomeSwatch = (label: string): { light: string; dark: string } => {
+  const hex = resolveIncomeTypeColorHex(label)
+  return { light: hex, dark: hex }
 }
 
 function DashboardSkeleton(): React.JSX.Element {
   const block = 'rounded-2xl bg-zinc-100 motion-safe:animate-pulse dark:bg-zinc-900'
   return (
-    <div aria-busy="true" aria-label="Loading dashboard">
-      <div className="grid gap-8 border-b border-zinc-200/80 pb-8 dark:border-zinc-800 xl:grid-cols-[5fr_7fr]">
-        <div className="space-y-3">
-          <div className={`h-4 w-32 ${block}`} />
-          <div className={`h-12 w-56 ${block}`} />
-          <div className={`h-4 w-64 ${block}`} />
+    <div aria-busy="true" aria-label="Loading dashboard" className="space-y-4">
+      <div className="grid gap-4 xl:grid-cols-3">
+        <div className="space-y-4 xl:col-span-2">
+          <div className={`h-64 ${block}`} />
+          <div className={`h-64 ${block}`} />
         </div>
-        <div className="space-y-4">
-          <div className={`h-16 ${block}`} />
-          <div className={`h-2.5 ${block}`} />
-        </div>
+        <div className={`h-[528px] ${block}`} />
       </div>
-      <div className="mt-8 grid gap-4 xl:grid-cols-3">
-        <div className={`h-[340px] xl:col-span-2 ${block}`} />
-        <div className={`h-[340px] ${block}`} />
-      </div>
-      <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-12">
-        <div className={`h-72 xl:col-span-5 ${block}`} />
-        <div className={`h-72 xl:col-span-3 ${block}`} />
-        <div className={`h-72 md:col-span-2 xl:col-span-4 ${block}`} />
+      <div className="grid gap-4 xl:grid-cols-3">
+        <div className={`h-60 xl:col-span-2 ${block}`} />
+        <div className={`h-60 ${block}`} />
       </div>
     </div>
   )
@@ -123,7 +134,9 @@ export function Dashboard() {
   useEffect(() => subscribeIncomeTypeColors(() => setColorVersion((value) => value + 1)), [])
 
   const { start, end } = getDisplayPeriodBounds(anchor, period)
-  // Frozen per load/period so memoized series are stable across re-renders.
+  const previousAnchor = stepDisplayAnchor(anchor, period, -1)
+  const previousBounds = getDisplayPeriodBounds(previousAnchor, period)
+  // Frozen per load/period so memoized values are stable across re-renders.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const now = useMemo(() => Math.floor(Date.now() / 1000), [dataVersion, start, end])
 
@@ -131,12 +144,21 @@ export function Dashboard() {
     () => scaleMonthlyAmountToPeriod(sumBudgetLinesForAidFilters(budgetLineItems, aidFilters), period),
     [budgetLineItems, aidFilters, period]
   )
-  const summary = useMemo(() => summarizePeriod(transactions, entries, budget, start, end, now), [transactions, entries, budget, start, end, now])
+  const totals = useMemo(() => periodTotals(transactions, entries, start, end), [transactions, entries, start, end])
+  const comparison = useMemo(
+    () => comparableRange({ start, end }, previousBounds, now),
+    // previousBounds is derived from anchor/period, which start/end already track.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [start, end, now]
+  )
+  const previousTotals = useMemo(
+    () => (comparison ? periodTotals(transactions, entries, comparison.start, comparison.end) : null),
+    [comparison, transactions, entries]
+  )
   const split = useMemo(
     () => computeSpendingBreakdown(transactions, budgetItems, budgetType, period, start, end, budgetLineItems, aidFilters),
     [transactions, budgetItems, budgetType, period, start, end, budgetLineItems, aidFilters]
   )
-  const cashFlow = useMemo(() => buildCashFlowSeries(transactions, entries, start, end, period, budget, now), [transactions, entries, start, end, period, budget, now])
   const periodTransactions = useMemo(() => transactions.filter((tx) => tx.date >= start && tx.date <= end), [transactions, start, end])
   const categories = useMemo(
     () => rankAmounts(periodTransactions.map((tx) => ({ label: tx.mapped_category ?? '', cents: -tx.amount })), RANKED_LIMIT),
@@ -150,11 +172,33 @@ export function Dashboard() {
       ),
     [entries, start, end]
   )
+  // Weekly budgets are monthly / 4, so a monthly bill would always read as "over" in week view.
+  // Week view checks the week's month to date instead.
+  const budgetCheck = useMemo(() => {
+    if (period !== 'week') return { start, end, period, label: 'Over budget' }
+    const month = getDisplayPeriodBounds(new Date(end * 1000), 'month')
+    return { start: month.start, end: Math.min(month.end, end), period: 'month' as const, label: `Over budget in ${format(new Date(end * 1000), 'MMMM')}` }
+  }, [period, start, end])
+  const budgetByCategory = useMemo(() => {
+    const monthly = new Map<string, number>()
+    for (const line of budgetLineItems) {
+      if (isParentalGovBudgetLine(line) || !line.category) continue
+      monthly.set(line.category, (monthly.get(line.category) ?? 0) + lineMonthlyForAidFilters(line, aidFilters))
+    }
+    return new Map([...monthly].map(([category, cents]) => [category, scaleMonthlyAmountToPeriod(cents, budgetCheck.period)]))
+  }, [budgetLineItems, aidFilters, budgetCheck.period])
+  const overBudget = useMemo(
+    () => overBudgetCategories(transactions, budgetByCategory, budgetCheck.start, budgetCheck.end),
+    [transactions, budgetByCategory, budgetCheck.start, budgetCheck.end]
+  )
+  const needsReview = useMemo(() => countNeedsReview(transactions, start, end), [transactions, start, end])
   const recent = useMemo(() => [...periodTransactions].sort((a, b) => b.date - a.date).slice(0, RECENT_LIMIT), [periodTransactions])
 
-  const inProgress = summary.elapsed > 0 && summary.elapsed < 1
-  const daysLeft = inProgress ? Math.ceil((end - now) / DAY_SECONDS) : 0
   const name = periodName(anchor, period, start)
+  const comparedTo = previousPeriodLabel(previousAnchor, period)
+  const comparedTitle = comparison
+    ? `Compared with ${format(new Date(comparison.start * 1000), 'MMM d')} to ${format(new Date(comparison.end * 1000), 'MMM d')}`
+    : ''
 
   return (
     <div className="h-full overflow-y-auto bg-white dark:bg-zinc-950">
@@ -208,30 +252,52 @@ export function Dashboard() {
             </button>
           </div>
         ) : (
-          <>
-            <PeriodSummary summary={summary} periodName={name} daysLeft={daysLeft} aidFilters={aidFilters} />
-
-            <div className="mt-8 grid gap-4 xl:grid-cols-3">
-              <Panel title="Cash flow" className="xl:col-span-2">
-                <CashFlowChart points={cashFlow} granularity={cashFlowGranularity(period)} hasBudget={budget > 0} />
-              </Panel>
-              <Panel title="Needs and wants" meta={<BudgetAidIndicators filters={aidFilters} />}>
-                <BudgetSplit metrics={split} pace={inProgress ? summary.elapsed : undefined} remaining={summary.remaining} daysLeft={daysLeft} />
+          <div className="space-y-4">
+            <div className="grid gap-4 xl:grid-cols-3">
+              <div className="flex min-w-0 flex-col gap-4 xl:col-span-2">
+                <Panel
+                  title="Income by source"
+                  action={
+                    <PeriodTotal
+                      cents={totals.income}
+                      change={previousTotals ? percentChange(totals.income, previousTotals.income) : null}
+                      comparedTo={comparedTo}
+                      comparedTitle={comparedTitle}
+                      higherIsGood
+                    />
+                  }
+                >
+                  <SourceBars ranked={incomeSources} colorFor={incomeSwatch} restNoun={['source', 'sources']} emptyText="No income in this period." ariaLabel="Income by source" />
+                </Panel>
+                <Panel
+                  title="Spending by category"
+                  action={
+                    <PeriodTotal
+                      cents={totals.spend}
+                      change={previousTotals ? percentChange(totals.spend, previousTotals.spend) : null}
+                      comparedTo={comparedTo}
+                      comparedTitle={comparedTitle}
+                      higherIsGood={false}
+                    />
+                  }
+                >
+                  <SourceBars ranked={categories} colorFor={categoryColors} restNoun={['category', 'categories']} emptyText="No spending in this period." ariaLabel="Spending by category" />
+                </Panel>
+              </div>
+              <Panel title="Budget" meta={<BudgetAidIndicators filters={aidFilters} />}>
+                <BudgetCard net={totals.net} spend={totals.spend} budget={budget} split={split} periodName={name} />
               </Panel>
             </div>
 
-            <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-12">
-              <Panel title="Where it went" className="xl:col-span-5" action={<PanelLink onClick={() => setActiveNav('analytics')}>Analytics</PanelLink>}>
-                <RankedBreakdown ranked={categories} restNoun={['category', 'categories']} emptyText="No spending in this period." />
-              </Panel>
-              <Panel title="Income by source" className="xl:col-span-3" action={<PanelLink onClick={() => setActiveNav('income')}>Income</PanelLink>}>
-                <RankedBreakdown ranked={incomeSources} colorFor={resolveIncomeTypeColorHex} restNoun={['source', 'sources']} emptyText="No income in this period." />
-              </Panel>
-              <Panel title="Recent activity" className="md:col-span-2 xl:col-span-4" action={<PanelLink onClick={() => setActiveNav('transactions')}>All transactions</PanelLink>}>
+            <div className="grid gap-4 xl:grid-cols-3">
+              <Panel title="Recent activity" className="xl:col-span-2" action={<PanelLink onClick={() => setActiveNav('transactions')}>All transactions</PanelLink>}>
                 <RecentActivity transactions={recent} />
               </Panel>
+              <Panel title="Needs attention">
+                <AttentionList overBudget={overBudget} overBudgetLabel={budgetCheck.label} needsReview={needsReview} onReview={() => setActiveNav('transactions')} />
+              </Panel>
             </div>
-          </>
+          </div>
         )}
       </div>
     </div>

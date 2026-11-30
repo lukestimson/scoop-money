@@ -77,9 +77,16 @@ export function readAllIncomeTypeColorHexes(): HexOverrideMap {
   return readOverrides()
 }
 
+/** Hues for income types with no saved color, chosen to stay clear of the built-in ones. */
+const FALLBACK_INCOME_TYPE_COLORS = ['#e87ba4', '#c2185b', '#a0522d']
+
 function fallbackIncomeTypeColorHex(type: string): string {
   const normalized = normalizeTypeKey(type)
-  return BUILT_IN_INCOME_TYPE_COLORS[normalized] ?? '#7c3aed'
+  const builtIn = BUILT_IN_INCOME_TYPE_COLORS[normalized]
+  if (builtIn) return builtIn
+  let hash = 0
+  for (const char of normalized) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
+  return FALLBACK_INCOME_TYPE_COLORS[hash % FALLBACK_INCOME_TYPE_COLORS.length]
 }
 
 export function resolveIncomeTypeColorHex(type: string): string {

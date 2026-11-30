@@ -54,3 +54,11 @@ test('uses tolerant built-in fallbacks when no override exists', () => {
   assert.equal(resolveIncomeTypeColorHex('Up Work'), '#0284c7')
   assert.equal(resolveIncomeTypeColorHex('Stimson Photo'), '#7c3aed')
 })
+
+test('unsaved income types get a stable color that differs from the built-ins', () => {
+  installWindow()
+  const builtIns = ['Snappr', 'Thumbtack', 'Upwork', 'Stimsonphoto'].map(resolveIncomeTypeColorHex)
+  const bartending = resolveIncomeTypeColorHex('Bartending')
+  assert.equal(resolveIncomeTypeColorHex('bartending'), bartending)
+  assert.ok(!builtIns.includes(bartending))
+})

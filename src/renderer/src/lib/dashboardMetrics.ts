@@ -1,166 +1,67 @@
-import { addDays, addMonths, format, startOfDay, startOfMonth } from 'date-fns'
-import type { DisplayPeriod } from './dates'
-
 type Dated = { date: number }
 type DatedAmount = Dated & { amount: number }
-
-export type PaceStatus =
-  | 'no-budget'
-  | 'not-started'
-  | 'over-budget'
-  | 'over-pace'
-  | 'on-pace'
-  | 'under-pace'
-  | 'finished-over'
-  | 'finished-under'
-
-export interface PeriodSummary {
-  income: number
-  spend: number
-  net: number
-  budget: number
-  remaining: number
-  /** Share of the period that has elapsed at `now`, 0..1. */
-  elapsed: number
-  /** Budget a perfectly even spender would have used by `now`. */
-  paceBudget: number
-  /** Spend minus pace budget. Positive means spending faster than budget pace. */
-  paceDelta: number
-  status: PaceStatus
-  incomeCount: number
-  transactionCount: number
-}
 
 /** Same convention as `netSpendCents` in ./spending (kept import-free so node tests can load this file). */
 const netSpend = (rows: Array<{ amount: number }>): number => rows.reduce((sum, row) => sum - row.amount, 0)
 
 const inRange = (row: Dated, start: number, end: number): boolean => row.date >= start && row.date <= end
 
-export function periodElapsed(start: number, end: number, now: number): number {
-  if (now < start) return 0
-  if (now >= end) return 1
-  return (now - start) / (end - start + 1)
+export interface PeriodTotals {
+  income: number
+  spend: number
+  net: number
+  incomeCount: number
+  transactionCount: number
 }
 
-/** Within this share of the budget, pace is reported as "on pace" rather than over/under. */
-const ON_PACE_TOLERANCE = 0.02
-
-export function summarizePeriod(
-  transactions: DatedAmount[],
-  income: DatedAmount[],
-  budget: number,
-  start: number,
-  end: number,
-  now: number
-): PeriodSummary {
+export function periodTotals(transactions: DatedAmount[], income: DatedAmount[], start: number, end: number): PeriodTotals {
   const periodTx = transactions.filter((tx) => inRange(tx, start, end))
   const periodIncome = income.filter((entry) => inRange(entry, start, end))
   const incomeTotal = periodIncome.reduce((sum, entry) => sum + entry.amount, 0)
   const spend = netSpend(periodTx)
-  const elapsed = periodElapsed(start, end, now)
-  const paceBudget = Math.round(budget * elapsed)
-  const paceDelta = spend - paceBudget
-
-  let status: PaceStatus
-  if (budget <= 0) status = 'no-budget'
-  else if (elapsed === 0) status = 'not-started'
-  else if (elapsed === 1) status = spend > budget ? 'finished-over' : 'finished-under'
-  else if (spend > budget) status = 'over-budget'
-  else if (Math.abs(paceDelta) <= budget * ON_PACE_TOLERANCE) status = 'on-pace'
-  else status = paceDelta > 0 ? 'over-pace' : 'under-pace'
-
   return {
     income: incomeTotal,
     spend,
     net: incomeTotal - spend,
-    budget,
-    remaining: budget - spend,
-    elapsed,
-    paceBudget,
-    paceDelta,
-    status,
     incomeCount: periodIncome.length,
     transactionCount: periodTx.length
   }
 }
 
-export type CashFlowGranularity = 'day' | 'month'
-
-export function cashFlowGranularity(period: DisplayPeriod): CashFlowGranularity {
-  return period === 'year' ? 'month' : 'day'
-}
-
-export interface CashFlowPoint {
-  key: string
-  /** Short axis label. */
-  label: string
-  /** Long label for tooltips. */
-  title: string
+export interface Range {
   start: number
   end: number
-  income: number
-  spend: number
-  /** Running totals; null for buckets that start after `now` so lines stop at today. */
-  cumulativeIncome: number | null
-  cumulativeSpend: number | null
-  /** Even-spend budget line up to `now`, so the axis stays scaled to real activity. */
-  pace: number | null
 }
 
-export function buildCashFlowSeries(
-  transactions: DatedAmount[],
-  income: DatedAmount[],
-  start: number,
-  end: number,
-  period: DisplayPeriod,
-  budget: number,
-  now: number
-): CashFlowPoint[] {
-  const granularity = cashFlowGranularity(period)
-  const points: CashFlowPoint[] = []
-  let cursor = granularity === 'day' ? startOfDay(new Date(start * 1000)) : startOfMonth(new Date(start * 1000))
-  let runningIncome = 0
-  let runningSpend = 0
+/**
+ * The slice of the previous period that lines up with how much of the current
+ * period has happened: Nov 1-29 compares with Oct 1-29. Finished periods compare
+ * in full; periods that have not started have nothing to compare.
+ */
+export function comparableRange(current: Range, previous: Range, now: number): Range | null {
+  if (now < current.start) return null
+  if (now >= current.end) return previous
+  const elapsed = now - current.start
+  return { start: previous.start, end: Math.min(previous.end, previous.start + elapsed) }
+}
 
-  while (Math.floor(cursor.getTime() / 1000) <= end) {
-    const next = granularity === 'day' ? addDays(cursor, 1) : addMonths(cursor, 1)
-    const bucketStart = Math.max(start, Math.floor(cursor.getTime() / 1000))
-    const bucketEnd = Math.min(end, Math.floor(next.getTime() / 1000) - 1)
-    const bucketIncome = income.filter((row) => inRange(row, bucketStart, bucketEnd)).reduce((sum, row) => sum + row.amount, 0)
-    const bucketSpend = netSpend(transactions.filter((row) => inRange(row, bucketStart, bucketEnd)))
-    const isFuture = bucketStart > now
-    runningIncome += bucketIncome
-    runningSpend += bucketSpend
-
-    points.push({
-      key: format(cursor, 'yyyy-MM-dd'),
-      label: granularity === 'month' ? format(cursor, 'MMM') : period === 'week' ? format(cursor, 'EEE') : format(cursor, 'd'),
-      title: granularity === 'month' ? format(cursor, 'MMMM yyyy') : format(cursor, 'EEE, MMM d'),
-      start: bucketStart,
-      end: bucketEnd,
-      income: bucketIncome,
-      spend: bucketSpend,
-      cumulativeIncome: isFuture ? null : runningIncome,
-      cumulativeSpend: isFuture ? null : runningSpend,
-      pace: budget > 0 && !isFuture ? Math.round(budget * periodElapsed(start, end, Math.min(bucketEnd, now))) : null
-    })
-    cursor = next
-  }
-
-  return points
+/** Relative change, or null when there is no meaningful base to compare against. */
+export function percentChange(current: number, previous: number): number | null {
+  if (previous <= 0) return null
+  return (current - previous) / previous
 }
 
 export interface RankedRow {
   label: string
   cents: number
-  /** Share of the positive total, 0..1. Zero for net offsets. */
+  /** Share of the positive total, 0..1. */
   share: number
 }
 
 export interface RankedList {
   rows: RankedRow[]
   /** Positive amounts beyond the visible rows, rolled into one figure. */
-  rest: { count: number; cents: number } | null
+  rest: { count: number; cents: number; share: number } | null
   positiveTotal: number
 }
 
@@ -175,16 +76,49 @@ export function rankAmounts(rows: Iterable<{ label: string; cents: number }>, li
     .filter(([, cents]) => cents > 0)
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
   const positiveTotal = positive.reduce((sum, [, cents]) => sum + cents, 0)
-  const toRow = ([label, cents]: [string, number]): RankedRow => ({
-    label,
-    cents,
-    share: positiveTotal > 0 ? cents / positiveTotal : 0
-  })
-  const visible = positive.slice(0, limit).map(toRow)
+  const share = (cents: number): number => (positiveTotal > 0 ? cents / positiveTotal : 0)
   const hidden = positive.slice(limit)
+  const restCents = hidden.reduce((sum, [, cents]) => sum + cents, 0)
   return {
-    rows: visible,
-    rest: hidden.length ? { count: hidden.length, cents: hidden.reduce((sum, [, cents]) => sum + cents, 0) } : null,
+    rows: positive.slice(0, limit).map(([label, cents]) => ({ label, cents, share: share(cents) })),
+    rest: hidden.length ? { count: hidden.length, cents: restCents, share: share(restCents) } : null,
     positiveTotal
   }
+}
+
+export interface OverBudgetCategory {
+  category: string
+  spent: number
+  budget: number
+  over: number
+}
+
+/** Categories whose net spend in the range is above their budget for the same period. */
+export function overBudgetCategories(
+  transactions: Array<DatedAmount & { mapped_category?: string | null }>,
+  budgetByCategory: Map<string, number>,
+  start: number,
+  end: number
+): OverBudgetCategory[] {
+  const spent = new Map<string, number>()
+  for (const tx of transactions) {
+    if (!inRange(tx, start, end)) continue
+    const category = tx.mapped_category?.trim() || 'Uncategorized'
+    spent.set(category, (spent.get(category) ?? 0) - tx.amount)
+  }
+  const result: OverBudgetCategory[] = []
+  for (const [category, budget] of budgetByCategory) {
+    const amount = spent.get(category) ?? 0
+    if (budget > 0 && amount > budget) result.push({ category, spent: amount, budget, over: amount - budget })
+  }
+  return result.sort((a, b) => b.over - a.over || a.category.localeCompare(b.category))
+}
+
+/** Transactions in the range that still need a category. */
+export function countNeedsReview(transactions: Array<Dated & { mapped_category?: string | null }>, start: number, end: number): number {
+  return transactions.filter((tx) => {
+    if (!inRange(tx, start, end)) return false
+    const category = tx.mapped_category?.trim() ?? ''
+    return category === '' || category === 'Uncategorized'
+  }).length
 }

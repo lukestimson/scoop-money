@@ -45,17 +45,11 @@ body {
 
 /* Match the existing Analytics surfaces in both app themes. */
 :root {
-  --dashboard-ink: #27272a;
-  --dashboard-muted: #a1a1aa;
-  --dashboard-income: #059669;
   --analytics-grid: #e4e4e7;
   --analytics-tooltip: #ffffff;
   --analytics-text: #18181b;
 }
 .dark {
-  --dashboard-ink: #e4e4e7;
-  --dashboard-muted: #71717a;
-  --dashboard-income: #34d399;
   --analytics-grid: #3f3f46;
   --analytics-tooltip: #18181b;
   --analytics-text: #f4f4f5;
@@ -68,3 +62,7 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .analytics-slide { animation: none; }
 }
+
+/* Category/income swatches: elements set --swatch-light/--swatch-dark inline (lib/categoryColors.ts). */
+.swatch { --swatch: var(--swatch-light); }
+.dark .swatch { --swatch: var(--swatch-dark, var(--swatch-light)); }

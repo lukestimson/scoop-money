@@ -34,6 +34,7 @@ import { useAppContext } from "../context/AppContext";
 import { useDateFormat } from "../context/DateFormatContext";
 import { formatCurrency, parseCurrencyInput } from "../lib/currency";
 import { shouldDropUp } from "../lib/dropdownPlacement";
+import { categoryColors, categorySwatchStyle } from "../lib/categoryColors";
 import { netSpendCents } from "../lib/spending";
 import {
   getStoredBudgetType,
@@ -1894,7 +1895,7 @@ function TransactionsFilterRail({
                 key={cat}
                 label={cat}
                 active={selectedCategories.includes(cat)}
-                tone={categoryTone(cat)}
+                category={cat}
                 onClick={() => onToggleCategory(cat)}
               />
             ))}
@@ -1975,32 +1976,21 @@ function FilterGroup({
 function FilterPill({
   label,
   active,
-  tone,
+  category,
   onClick,
 }: {
   label: string;
   active: boolean;
-  tone: "emerald" | "amber" | "sky" | "violet" | "red" | "zinc";
+  category: string;
   onClick: () => void;
 }) {
-  const activeClass =
-    tone === "emerald"
-      ? "bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-300 dark:ring-emerald-900"
-      : tone === "amber"
-        ? "bg-amber-50 text-amber-700 ring-amber-200 dark:bg-amber-950/30 dark:text-amber-300 dark:ring-amber-900"
-        : tone === "sky"
-          ? "bg-sky-50 text-sky-700 ring-sky-200 dark:bg-sky-950/30 dark:text-sky-300 dark:ring-sky-900"
-          : tone === "violet"
-            ? "bg-violet-50 text-violet-700 ring-violet-200 dark:bg-violet-950/30 dark:text-violet-300 dark:ring-violet-900"
-            : tone === "red"
-              ? "bg-red-50 text-red-700 ring-red-200 dark:bg-red-950/30 dark:text-red-300 dark:ring-red-900"
-              : "bg-zinc-900 text-white ring-zinc-900 dark:bg-zinc-100 dark:text-zinc-950 dark:ring-zinc-100";
   return (
     <button
       type="button"
       aria-pressed={active}
       onClick={onClick}
-      className={`w-full rounded-md px-2 py-1 text-left text-[11px] font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-300 ${active ? activeClass : "text-zinc-500 hover:bg-zinc-50 hover:text-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"}`}
+      style={categorySwatchStyle(category)}
+      className={`swatch w-full rounded-md px-2 py-1 text-left text-[11px] font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-300 ${active ? "bg-[color-mix(in_srgb,var(--swatch)_14%,transparent)] text-(color:--swatch) ring-1 ring-inset ring-[color-mix(in_srgb,var(--swatch)_40%,transparent)]" : "text-zinc-500 hover:bg-zinc-50 hover:text-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"}`}
     >
       {label}
     </button>
@@ -2087,30 +2077,8 @@ function ImportedFileEntry({
   );
 }
 
-function categoryTone(
-  category: string,
-): "emerald" | "amber" | "sky" | "violet" | "red" | "zinc" {
-  const n = category.toLowerCase();
-  if (n.includes("groceries") || n.includes("income")) return "emerald";
-  if (n.includes("bar") || n.includes("entertainment") || n.includes("travel"))
-    return "amber";
-  if (n.includes("transportation") || n.includes("gas") || n.includes("car"))
-    return "sky";
-  if (n.includes("business") || n.includes("ai") || n.includes("subscription"))
-    return "violet";
-  if (n.includes("rent") || n.includes("health") || n.includes("insurance"))
-    return "red";
-  return "zinc";
-}
-
 function categoryColorHex(category: string): string {
-  const tone = categoryTone(category);
-  if (tone === "emerald") return "#059669";
-  if (tone === "amber") return "#d97706";
-  if (tone === "sky") return "#0284c7";
-  if (tone === "violet") return "#7c3aed";
-  if (tone === "red") return "#dc2626";
-  return "#18181b";
+  return categoryColors(category).light;
 }
 
 function transactionFilteredTotalPresentation(

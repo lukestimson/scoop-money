@@ -1,15 +1,12 @@
-/** Spend against a budget, with an optional tick where an even spender would be today. */
+/** Spend against a budget. Turns rose once spend passes the budget. */
 export function BudgetMeter({
   spent,
   budget,
-  pace,
   label,
   size = 'md'
 }: {
   spent: number
   budget: number
-  /** 0..1 share of the period elapsed; omitted when the period is not in progress. */
-  pace?: number
   label: string
   size?: 'sm' | 'md'
 }): React.JSX.Element {
@@ -24,7 +21,7 @@ export function BudgetMeter({
       aria-valuemin={0}
       aria-valuemax={budget > 0 ? Math.round(budget / 100) : 0}
       aria-valuenow={Math.round(Math.max(0, spent) / 100)}
-      className={`relative w-full rounded-full bg-zinc-100 dark:bg-zinc-800 ${height}`}
+      className={`w-full rounded-full bg-zinc-100 dark:bg-zinc-800 ${height}`}
     >
       <div
         className={`h-full rounded-full motion-safe:transition-[width] motion-safe:duration-300 motion-safe:ease-out ${
@@ -32,14 +29,6 @@ export function BudgetMeter({
         }`}
         style={{ width: `${Math.min(1, ratio) * 100}%` }}
       />
-      {pace !== undefined && pace > 0 && pace < 1 ? (
-        <div
-          className="absolute -top-1 -bottom-1 w-0.5 -translate-x-1/2 rounded-full bg-emerald-500 ring-2 ring-white dark:bg-emerald-400 dark:ring-zinc-950"
-          style={{ left: `${pace * 100}%` }}
-          title="Budget pace for today"
-          aria-hidden
-        />
-      ) : null}
     </div>
   )
 }

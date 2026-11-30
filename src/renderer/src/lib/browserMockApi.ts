@@ -113,27 +113,39 @@ const budgetLineItems: BudgetLineItem[] = [
 // Outflows are negative and refunds positive, matching `netSpendCents`.
 let transactions: Transaction[] = [
   tx(now - 1 * day, 'Trader Joe\'s', -4718, 'Groceries', 1),
+  tx(now - 1 * day, 'Square *Unknown merchant', -2350, '', 2),
   tx(now - 2 * day, 'Bi-Rite Market', -6423, 'Groceries', 1),
+  tx(now - 2 * day, 'Zuni Cafe', -11840, 'Dining', 2),
   tx(now - 3 * day, 'Blue Bottle Coffee', -675, 'Coffee', 2),
   tx(now - 4 * day, 'Adobe Creative Cloud', -3999, 'Subscriptions', 2),
   tx(now - 4 * day, 'PG&E', -6312, 'Utilities', 1),
-  tx(now - 5 * day, 'Dinner with friends', -4890, 'Dining', 2),
+  tx(now - 5 * day, 'Dinner with friends', -14890, 'Dining', 2),
   tx(now - 5 * day, 'Venmo reimbursement - dinner', 2200, 'Dining', 3),
   tx(now - 6 * day, 'Lyft', -1834, 'Transportation', 1),
+  tx(now - 7 * day, 'Uniqlo', -8900, 'Shopping', 1),
+  tx(now - 8 * day, 'Tartine', -9650, 'Dining', 2),
   tx(now - 9 * day, 'MUNI', -250, 'Transportation', 1),
+  tx(now - 10 * day, 'Venmo payment', -4000, 'Uncategorized', 3),
   tx(now - 12 * day, 'Movie night', -1650, 'Entertainment', 2),
   tx(now - 14 * day, 'B&H Photo', -12899, 'Business Expenses', 1),
+  tx(now - 20 * day, 'Rent payment', -132700, 'Rent', 1),
   tx(now - 33 * day, 'Whole Foods', -9211, 'Groceries', 2),
-  tx(now - 37 * day, 'Rent payment', -132700, 'Rent', 1),
-  tx(now - 41 * day, 'Zuni Cafe', -6840, 'Dining', 2),
-  tx(now - 64 * day, 'Rent payment', -132700, 'Rent', 1),
+  tx(now - 36 * day, 'Nopa', -7420, 'Dining', 2),
+  tx(now - 40 * day, 'Shell', -5600, 'Gas/Automotive', 1),
+  tx(now - 50 * day, 'Rent payment', -132700, 'Rent', 1),
   tx(now - 70 * day, 'Rainbow Grocery', -8302, 'Groceries', 2)
 ]
 
 let incomeEntries: IncomeEntry[] = [
+  income(now - 2 * day, 'Snappr family session', 'Priya Natarajan', 24000, 'Snappr'),
   income(now - 3 * day, 'Snappr portrait shoot', 'Jordan Lee', 18500, 'Snappr'),
-  income(now - 10 * day, 'Corporate headshots', 'Acme Studio', 75000, 'Stimsonphoto'),
-  income(now - 18 * day, 'Product retouching', 'Morgan Blake', 32000, 'Upwork')
+  income(now - 6 * day, 'Holiday party coverage', 'Harbor Nest', 135000, 'Stimsonphoto'),
+  income(now - 9 * day, 'Product retouching', 'Morgan Blake', 32000, 'Upwork'),
+  income(now - 11 * day, 'Bar shift', '', 21000, 'Bartending'),
+  income(now - 15 * day, 'Headshot booking', 'Dana Ruiz', 15000, 'Thumbtack'),
+  income(now - 31 * day, 'Corporate headshots', 'Acme Studio', 75000, 'Stimsonphoto'),
+  income(now - 34 * day, 'Snappr real estate', 'Lee Park', 16000, 'Snappr'),
+  income(now - 45 * day, 'Product retouching', 'Morgan Blake', 32000, 'Upwork')
 ]
 
 let expectedIncomeEntries: ExpectedIncomeEntry[] = [
