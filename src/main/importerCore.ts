@@ -57,7 +57,13 @@ export function normalizeRows(rows: RawRow[], deps: NormalizeDeps): NormalizeRes
         skipped += 1
         return
       }
-      if (deps.cutoverDate != null && parsed.date >= deps.cutoverDate) {
+      // Plaid ownership uses posted dates, including purchases made before cutover
+      // that post afterwards. Keep historical CSV dates unchanged when no cutover exists.
+      const ownershipDate = deps.cutoverDate != null && pick(row, ['__provider']) === 'capital_one'
+        ? parseDate(pick(row, ['Posted Date']))
+        : parsed.date
+      if (deps.cutoverDate != null && !ownershipDate) throw new Error('Posted date required to enforce automatic import start date.')
+      if (deps.cutoverDate != null && ownershipDate >= deps.cutoverDate) {
         skipped += 1
         return
       }

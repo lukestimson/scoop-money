@@ -303,6 +303,18 @@ export interface PeriodGroup {
 }
 
 export interface MoneyAPI {
+  getPlaidAutomaticStatus(): Promise<import('./plaidAuto').AutoStatus>
+  configurePlaidAutomatic(input:{enabled:boolean;accounts?:Array<{accountId:string;localAccountId:number;startDate:string}>}): Promise<import('./plaidAuto').AutoStatus>
+  syncPlaidNow(): Promise<import('./plaidAuto').AutoStatus>
+  resolvePlaidReview(input:{id:string;action:'import'|'exclude';category?:string}): Promise<import('./plaidAuto').AutoStatus>
+  previewPlaidSpendingAccount(input: { accountId: string; localAccountId: number; month: string }): Promise<import('./plaidImport').PlaidImportPreview>
+  previewPlaidCapitalOne(input: { accountId: string; localAccountId: number; month: string }): Promise<import('./plaidImport').PlaidImportPreview>
+  getPlaidConnectionStatus(): Promise<import('./plaid').PlaidConnectionStatus>
+  savePlaidCredentials(input: import('./plaid').PlaidCredentials): Promise<import('./plaid').PlaidConnectionStatus>
+  openPlaidLink(): Promise<import('./plaid').PlaidConnectionStatus>
+  finishPlaidLink(): Promise<import('./plaid').PlaidConnectionStatus>
+  archivePlaidLink(): Promise<import('./plaid').PlaidConnectionStatus>
+  searchPlaidInstitutions(query: string): Promise<Array<{ name: string; id: string }>>
   onMoneyDataMutated(callback: () => void): () => void
   onTextScaleCommand(
     callback: (command: { kind: 'delta'; delta: number } | { kind: 'reset' }) => void
