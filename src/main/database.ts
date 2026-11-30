@@ -1,6 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync, unlinkSync } from 'fs'
 import { dirname, join } from 'path'
 import Database from 'better-sqlite3'
+import type { PlaidMerchantRule } from '../types/plaidImport'
 import type {
   Account,
   AccountType,
@@ -994,6 +995,26 @@ export function initDatabase(userDataPath: string): void {
   database.exec(CREATE_PLAID_ITEMS)
   database.exec(CREATE_PLAID_ACCOUNTS)
   database.exec(CREATE_PLAID_TRANSACTION_LINKS)
+  database.exec(`CREATE TABLE IF NOT EXISTS plaid_merchant_rules (
+    account_id INTEGER NOT NULL, provider_account_id TEXT NOT NULL,
+    match_text TEXT NOT NULL, mapped_category TEXT NOT NULL, provenance TEXT NOT NULL,
+    PRIMARY KEY (account_id, provider_account_id, match_text)
+  )`)
+  database.exec(`
+    CREATE TABLE IF NOT EXISTS plaid_auto_bindings (provider_account_id TEXT PRIMARY KEY, item_id TEXT NOT NULL, local_account_id INTEGER NOT NULL UNIQUE, provider TEXT NOT NULL, start_date TEXT NOT NULL, name TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS plaid_auto_streams (provider_account_id TEXT PRIMARY KEY, cursor TEXT, last_sync INTEGER, error TEXT);
+    CREATE TABLE IF NOT EXISTS plaid_auto_records (provider_id TEXT PRIMARY KEY, item_id TEXT NOT NULL, provider_account_id TEXT NOT NULL, payload TEXT NOT NULL, state TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '', proposed_category TEXT NOT NULL DEFAULT '', transaction_id INTEGER, applied_fingerprint TEXT);
+  `)
+  // Repair only the source marker in fingerprints produced before parseSource
+  // understood Plaid. Financial fields and any user edits remain untouched.
+  if (!database.prepare("SELECT value FROM app_meta WHERE key='plaid_source_fingerprint_v1'").get()) {
+    database.transaction(() => {
+      database!.exec(`UPDATE plaid_auto_records SET applied_fingerprint=json_set(applied_fingerprint,'$[8]','plaid')
+        WHERE json_valid(applied_fingerprint) AND json_extract(applied_fingerprint,'$[8]')='manual'
+        AND transaction_id IN (SELECT id FROM transactions WHERE source='plaid' AND external_id IS NOT NULL)`)
+      database!.prepare("INSERT INTO app_meta(key,value) VALUES('plaid_source_fingerprint_v1','true')").run()
+    })()
+  }
   ensureBudgetLineItemsHasIsNeedColumn()
   ensureTransactionsHasIncomeCandidateColumn()
   ensureIncomeEntriesHasIncomeTypeColumn()
@@ -1009,8 +1030,29 @@ export function initDatabase(userDataPath: string): void {
   runBudgetSectionNeedsWantsLabelsMigration()
 }
 
+// Canonical main-process connection; sync state and ledger mutations share one transaction.
+export function runPlaidDatabaseTransaction<T>(work: (db: Database.Database) => T): T {
+  return getDb().transaction(() => work(getDb()))()
+}
+
 export function getDatabasePath(): string {
   return databasePath
+}
+
+export function getPlaidMerchantRules(accountId: number, providerAccountId: string): PlaidMerchantRule[] {
+  return getDb().prepare('SELECT match_text, mapped_category, provenance FROM plaid_merchant_rules WHERE account_id = ? AND provider_account_id = ? ORDER BY match_text').all(accountId, providerAccountId) as PlaidMerchantRule[]
+}
+
+export function savePlaidMerchantRules(accountId: number, providerAccountId: string, rules: PlaidMerchantRule[]): PlaidMerchantRule[] {
+  const insert = getDb().prepare(`INSERT INTO plaid_merchant_rules (account_id, provider_account_id, match_text, mapped_category, provenance) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(account_id, provider_account_id, match_text) DO UPDATE SET mapped_category=excluded.mapped_category, provenance=excluded.provenance`)
+  getDb().transaction(() => {
+    for (const rule of rules) {
+      if (!rule.match_text || !rule.mapped_category || !rule.provenance) throw new Error('Invalid CSV-calibrated category rule.')
+      insert.run(accountId, providerAccountId, rule.match_text, rule.mapped_category, rule.provenance)
+    }
+  })()
+  return getPlaidMerchantRules(accountId, providerAccountId)
 }
 
 export function backupDatabase(destination: string): Promise<void> {
@@ -1580,7 +1622,7 @@ function parseAccountType(value: unknown): AccountType {
 }
 
 function parseSource(value: unknown): TransactionSource {
-  return value === 'csv_import' || value === 'ai' ? value : 'manual'
+  return value === 'csv_import' || value === 'ai' || value === 'plaid' ? value : 'manual'
 }
 
 function parseIncomeKind(value: unknown): IncomeKind {

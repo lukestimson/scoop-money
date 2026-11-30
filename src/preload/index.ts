@@ -10,6 +10,18 @@ import type {
 } from '../types/money'
 
 const api: MoneyAPI = {
+  getPlaidAutomaticStatus: () => ipcRenderer.invoke('plaid:autoStatus'),
+  configurePlaidAutomatic: (input) => ipcRenderer.invoke('plaid:autoConfigure',input),
+  syncPlaidNow: () => ipcRenderer.invoke('plaid:syncNow'),
+  resolvePlaidReview: (input) => ipcRenderer.invoke('plaid:resolveReview',input),
+  previewPlaidSpendingAccount: (input) => ipcRenderer.invoke('plaid:previewSpending', input),
+  previewPlaidCapitalOne: (input) => ipcRenderer.invoke('plaid:previewCapitalOne', input),
+  getPlaidConnectionStatus: () => ipcRenderer.invoke('plaid:status'),
+  savePlaidCredentials: (input) => ipcRenderer.invoke('plaid:saveCredentials', input),
+  openPlaidLink: () => ipcRenderer.invoke('plaid:openLink'),
+  finishPlaidLink: () => ipcRenderer.invoke('plaid:finishLink'),
+  archivePlaidLink: () => ipcRenderer.invoke('plaid:archiveLink'),
+  searchPlaidInstitutions: (query) => ipcRenderer.invoke('plaid:searchInstitutions', query),
   onMoneyDataMutated: (callback): (() => void) => {
     const listener = (): void => callback()
     ipcRenderer.on('money:dataMutated', listener)

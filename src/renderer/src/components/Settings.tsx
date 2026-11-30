@@ -3,12 +3,14 @@ import type { AiPromptSettings, AiProvider, AiProviderState, BackupFile, Categor
 import { useAppContext } from '../context/AppContext'
 import { useDateFormat } from '../context/DateFormatContext'
 import { useTheme } from '../context/ThemeContext'
+import { PlaidConnections } from './PlaidConnections'
 
 export function Settings() {
   return (
     <div className="h-full overflow-y-auto px-8 py-8">
       <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">Settings</h1>
       <div className="mt-5 space-y-5">
+        <PlaidConnections />
         <DisplaySection />
         <RulesSection />
         <ImportRulesFramework />

@@ -19,6 +19,17 @@ export const AGENT_BRIDGE_VERSION = 1
 const CENTS_NOTE = 'All currency fields are integer cents. Dates are Unix seconds.'
 
 export const AGENT_METHODS: AgentMethodDescriptor[] = [
+  { method:'plaid.auto.status',description:'Read automatic import settings, latest checks, and persistent review queue.',mutates:false,params:{} },
+  { method:'plaid.auto.configure',description:'Configure automatic imports for verified spending accounts with a start date; preserves historical records.',mutates:true,params:{enabled:'boolean',accounts:'optional array of accountId, localAccountId, startDate'} },
+  { method:'plaid.auto.sync',description:'Sync Plaid cursors and automatically import categorized posted spending; retain ambiguous records in review.',mutates:true,params:{} },
+  { method:'plaid.auto.resolve',description:'Import a reviewed outgoing payment with an explicit category, or exclude it as handled. Existing changed rows are preserved.',mutates:true,params:{id:'provider transaction ID',action:'import|exclude',category:'required for import'} },
+  { method: 'plaid.transactions.previewSpending', description: 'Read-only Chase or Venmo monthly category preview. Transfers and income need independent handling. Never imports.', mutates: false, params: { accountId: 'Plaid account id', localAccountId: 'matching ledger id', month: 'YYYY-MM' } },
+  { method: 'plaid.transactions.inspect', description: 'Read-only Chase checking or Venmo personal history for reconciliation. Excludes investments and other accounts. Never imports or changes mappings.', mutates: false, params: { accountId: 'Plaid account id', localAccountId: 'matching existing Chase or Venmo ledger id', month: 'YYYY-MM' } },
+  { method: 'plaid.categories.compareCsv', description: 'Read-only comparison with a Capital One CSV; preview merchant calibration without saving rules.', mutates: false, params: { accountId: 'Plaid account id', localAccountId: 'ledger account id', month: 'YYYY-MM', csvPath: 'local Capital One CSV path' } },
+  { method: 'plaid.categories.calibrateHistory', description: 'Audit historical CSV months, reject conflicting merchant categories, and atomically save matched category evidence with backups. Reports incomplete history; never imports transactions.', mutates: true, params: { accountId: 'Plaid account id', localAccountId: 'ledger account id', sources: 'array of { month: YYYY-MM, csvPath: local Capital One CSV path }' } },
+  { method: 'plaid.categories.calibrateCsv', description: 'After complete CSV reconciliation, save scoped merchant category rules with backups. Does not import transactions.', mutates: true, params: { accountId: 'Plaid account id', localAccountId: 'ledger account id', month: 'YYYY-MM', csvPath: 'local Capital One CSV path' } },
+  { method: 'plaid.status', description: 'Read saved Plaid connection metadata without secrets.', mutates: false, params: {} },
+  { method: 'plaid.transactions.preview', description: 'Read-only Venture X monthly import preview. Never writes ledger records or sets cutover dates.', mutates: false, params: { accountId: 'Plaid Venture X account id', localAccountId: 'existing Capital One ledger id', month: 'YYYY-MM' } },
   {
     method: 'agent.describe',
     description: 'Return the full method catalog and money-record schemas.',

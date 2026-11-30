@@ -482,6 +482,18 @@ export function installBrowserMockApi(): void {
   if (typeof window === 'undefined' || window.api) return
 
   const api: MoneyAPI = {
+    getPlaidAutomaticStatus: async () => ({enabled:false,intervalHours:4,bindings:[],items:[],imported:0,review:[]}),
+    configurePlaidAutomatic: async () => {throw new Error('Plaid requires the desktop app.')},
+    syncPlaidNow: async () => {throw new Error('Plaid requires the desktop app.')},
+    resolvePlaidReview: async () => {throw new Error('Plaid requires the desktop app.')},
+    previewPlaidSpendingAccount: async () => { throw new Error('Plaid preview requires the desktop app.') },
+    previewPlaidCapitalOne: async () => { throw new Error('Plaid preview requires the desktop app.') },
+    getPlaidConnectionStatus: async () => ({ configured: false, environment: 'sandbox', pending: false, connections: [] }),
+    savePlaidCredentials: async () => { throw new Error('Bank connections require the desktop app.') },
+    openPlaidLink: async () => { throw new Error('Bank connections require the desktop app.') },
+    finishPlaidLink: async () => { throw new Error('Bank connections require the desktop app.') },
+    archivePlaidLink: async () => { throw new Error('Bank connections require the desktop app.') },
+    searchPlaidInstitutions: async () => { throw new Error('Bank connections require the desktop app.') },
     onMoneyDataMutated: () => () => undefined,
     onTextScaleCommand: () => () => undefined,
 

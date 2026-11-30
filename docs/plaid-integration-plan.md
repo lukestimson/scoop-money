@@ -1,6 +1,12 @@
 # Plaid Transaction Sync — Implementation Plan
 
-> Status: **Proposal for review. No code changed.**
+> Status: **Automatic categorized spending imports implemented.**
+> Historical design record below. Current behavior and remaining review boundaries
+> are documented in `plaid-connection-setup.md`. Venmo coverage and the four-hour
+> desktop scheduler supersede the earlier CSV-only/launch-only assumptions.
+> See [connection setup](plaid-connection-setup.md) for the current implementation.
+> The cost discussion below concerns AI usage only; Plaid product charges depend
+> on the selected plan and apply independently.
 > Decisions locked (2026-07-23):
 > 1. **Intent:** Personal tool now, product-ready later. Plaid secret stays local (macOS Keychain); token-exchange sits behind a swappable interface so a hosted companion service can drop in later without touching the import engine.
 > 2. **Account model:** Map Plaid accounts **onto existing accounts** with a **hard cutover date** per account — no overlap window between CSV history and Plaid data.

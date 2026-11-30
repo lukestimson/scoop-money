@@ -42,6 +42,8 @@ import {
   updateTransaction
 } from './database'
 import { getBackupRetention, listBackups, runBackup, setBackupRetention } from './backup'
+import { autoStatus, configureAutoImports, syncAutomaticImports, resolveAutomaticReview } from './plaidAuto'
+import { getPlaidConnectionStatus, previewPlaidCapitalOne, calibratePlaidHistory, inspectPlaidSpendingAccount, previewPlaidSpendingAccount } from './plaidConnection'
 import {
   AGENT_BRIDGE_VERSION,
   createAgentRpcDispatcher,
@@ -258,6 +260,45 @@ function createAgentMethods(
   userDataDir: string
 ): Record<string, (params: AgentRpcParams) => unknown | Promise<unknown>> {
   return {
+    'plaid.status': () => getPlaidConnectionStatus(),
+    'plaid.auto.status': () => autoStatus(),
+    'plaid.auto.sync': () => syncAutomaticImports(),
+    'plaid.auto.configure': (params) => {
+      const record=asRecord(params)
+      if(typeof record.enabled!=='boolean')throw new Error('enabled must be true or false.')
+      const accounts=Array.isArray(record.accounts)?record.accounts.map(value=>{const account=asRecord(value);return {accountId:requireNonEmptyString(account,'accountId'),localAccountId:requiredId({id:account.localAccountId}),startDate:requireNonEmptyString(account,'startDate')}}):undefined
+      return configureAutoImports({enabled:record.enabled,accounts})
+    },
+    'plaid.auto.resolve': (params) => {
+      const record=asRecord(params)
+      if(record.action!=='import'&&record.action!=='exclude')throw new Error('Select import or exclude.')
+      return resolveAutomaticReview({id:requireNonEmptyString(record,'id'),action:record.action,category:typeof record.category==='string'?record.category:undefined})
+    },
+    'plaid.transactions.previewSpending': (params) => {
+      const record = asRecord(params)
+      return previewPlaidSpendingAccount({ accountId: requireNonEmptyString(record, 'accountId'), localAccountId: requiredId({ id: record.localAccountId }), month: requireNonEmptyString(record, 'month') })
+    },
+    'plaid.transactions.inspect': (params) => {
+      const record = asRecord(params)
+      return inspectPlaidSpendingAccount({ accountId: requireNonEmptyString(record, 'accountId'), localAccountId: requiredId({ id: record.localAccountId }), month: requireNonEmptyString(record, 'month') })
+    },
+    'plaid.transactions.preview': (params) => {
+      const record = asRecord(params)
+      return previewPlaidCapitalOne({ accountId: requireNonEmptyString(record, 'accountId'), localAccountId: requiredId({ id: record.localAccountId }), month: requireNonEmptyString(record, 'month') })
+    },
+    'plaid.categories.compareCsv': (params) => {
+      const record = asRecord(params)
+      return previewPlaidCapitalOne({ accountId: requireNonEmptyString(record, 'accountId'), localAccountId: requiredId({ id: record.localAccountId }), month: requireNonEmptyString(record, 'month') }, { csvPath: requireNonEmptyString(record, 'csvPath'), save: false })
+    },
+    'plaid.categories.calibrateHistory': (params) => {
+      const record = asRecord(params)
+      if (!Array.isArray(record.sources)) throw new Error('sources must be an array of historical CSV months.')
+      return calibratePlaidHistory({ accountId: requireNonEmptyString(record, 'accountId'), localAccountId: requiredId({ id: record.localAccountId }), sources: record.sources.map((value) => { const source = asRecord(value); return { month: requireNonEmptyString(source, 'month'), csvPath: requireNonEmptyString(source, 'csvPath') } }) })
+    },
+    'plaid.categories.calibrateCsv': (params) => {
+      const record = asRecord(params)
+      return previewPlaidCapitalOne({ accountId: requireNonEmptyString(record, 'accountId'), localAccountId: requiredId({ id: record.localAccountId }), month: requireNonEmptyString(record, 'month') }, { csvPath: requireNonEmptyString(record, 'csvPath'), save: true })
+    },
     'agent.status': () => ({
       bridgeVersion: AGENT_BRIDGE_VERSION,
       dbPath: getDatabasePath(),

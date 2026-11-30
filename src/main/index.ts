@@ -61,6 +61,8 @@ import {
   setBackupRetention
 } from './backup'
 import { startAgentBridge } from './agentBridge'
+import { autoStatus, configureAutoImports, syncAutomaticImports, resolveAutomaticReview, initAutomaticImports } from './plaidAuto'
+import { getPlaidConnectionStatus, savePlaidCredentials, openPlaidLink, finishPlaidLink, archivePlaidLink, searchPlaidInstitutions, previewPlaidCapitalOne, previewPlaidSpendingAccount } from './plaidConnection'
 import {
   chatWithMoney,
   getAiPromptSettings,
@@ -183,6 +185,18 @@ function createWindow(): void {
 }
 
 function registerIpcHandlers(): void {
+  ipcMain.handle('plaid:autoStatus', () => autoStatus())
+  ipcMain.handle('plaid:autoConfigure', (_event, input) => configureAutoImports(input))
+  ipcMain.handle('plaid:syncNow', () => syncAutomaticImports())
+  ipcMain.handle('plaid:resolveReview', (_event, input) => resolveAutomaticReview(input))
+  ipcMain.handle('plaid:status', () => getPlaidConnectionStatus())
+  ipcMain.handle('plaid:previewSpending', (_event, input) => previewPlaidSpendingAccount(input))
+  ipcMain.handle('plaid:previewCapitalOne', (_event, input) => previewPlaidCapitalOne(input))
+  ipcMain.handle('plaid:saveCredentials', (_event, input) => savePlaidCredentials(input))
+  ipcMain.handle('plaid:openLink', () => openPlaidLink())
+  ipcMain.handle('plaid:finishLink', () => finishPlaidLink())
+  ipcMain.handle('plaid:archiveLink', () => archivePlaidLink())
+  ipcMain.handle('plaid:searchInstitutions', (_event, query: string) => searchPlaidInstitutions(query))
   ipcMain.handle('transactions:getAll', (_event, filters?: TransactionFilters) =>
     getAllTransactions(filters)
   )
@@ -290,6 +304,7 @@ app.whenReady().then(() => {
   startAgentBridge(app.getPath('userData'), notifyRendererDataMutated)
   getAvailableModels().catch(() => undefined)
   createWindow()
+  initAutomaticImports(notifyRendererDataMutated)
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
