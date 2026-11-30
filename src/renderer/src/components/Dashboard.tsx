@@ -243,6 +243,23 @@ export function Dashboard() {
     () => overBudgetCategories(spendTransactions, budgetByCategory, budgetCheck.start, budgetCheck.end),
     [spendTransactions, budgetByCategory, budgetCheck.start, budgetCheck.end]
   )
+  const previousSplit = useMemo(() => {
+    if (!comparison) return undefined
+    const prior = computeSpendingBreakdown(spendTransactions, budgetItems, budgetType, period, comparison.start, comparison.end, budgetLineItems, aidFilters)
+    return { needs: prior.needsSpent, wants: prior.wantsSpent, comparedTo }
+  }, [comparison, spendTransactions, budgetItems, budgetType, period, budgetLineItems, aidFilters, comparedTo])
+  // Needs attention compares the same range it checks: the period, or in week view the month to date.
+  const attentionPrevious = useMemo(() => {
+    if (period !== 'week') return categoryComparison ? { byCategory: categoryComparison.previous, comparedTo } : undefined
+    const monthAnchor = new Date(budgetCheck.start * 1000)
+    const previousMonthAnchor = stepDisplayAnchor(monthAnchor, 'month', -1)
+    const range = comparableRange(getDisplayPeriodBounds(monthAnchor, 'month'), getDisplayPeriodBounds(previousMonthAnchor, 'month'), Math.min(now, budgetCheck.end))
+    if (!range) return undefined
+    return {
+      byCategory: amountsByLabel(spendTransactions, range.start, range.end, categoryLabel, (tx) => -tx.amount),
+      comparedTo: format(previousMonthAnchor, 'MMM')
+    }
+  }, [period, categoryComparison, comparedTo, budgetCheck.start, budgetCheck.end, now, spendTransactions])
   const needsReview = useMemo(() => countNeedsReview(transactions, start, end), [transactions, start, end])
   const recent = useMemo(() => [...periodTransactions].sort((a, b) => b.date - a.date).slice(0, RECENT_LIMIT), [periodTransactions])
 
@@ -370,10 +387,17 @@ export function Dashboard() {
 
             <div className="grid gap-4 lg:grid-cols-3">
               <Panel title="Budget" className="lg:col-span-2" meta={<BudgetAidIndicators filters={aidFilters} />}>
-                <BudgetCard spend={totals.spend} budget={budget} split={split} periodName={name} />
+                <BudgetCard
+                  spend={totals.spend}
+                  budget={budget}
+                  split={split}
+                  periodName={name}
+                  previousSpend={previousTotals ? { amount: previousTotals.spend, comparedTo } : undefined}
+                  previousSplit={previousSplit}
+                />
               </Panel>
               <Panel title="Needs attention">
-                <AttentionList overBudget={overBudget} overBudgetLabel={budgetCheck.label} needsReview={needsReview} onReview={() => setActiveNav('transactions')} />
+                <AttentionList overBudget={overBudget} overBudgetLabel={budgetCheck.label} previous={attentionPrevious} needsReview={needsReview} onReview={() => setActiveNav('transactions')} />
               </Panel>
             </div>
 

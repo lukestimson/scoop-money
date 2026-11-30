@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
 import type { RankedList } from '../../lib/dashboardMetrics'
-import { percentChange } from '../../lib/dashboardMetrics'
 import { OTHER_COLOR } from '../../lib/categoryColors'
 import { magnitudeColors, type MagnitudeHue } from '../../lib/magnitudeColors'
 import { BASE_ROWS, STEP, expandLayout } from '../../lib/expandableRows'
 import { formatCurrency } from '../../lib/currency'
+import { ChangePill } from './ChangePill'
 import { EmptyNote } from './Panel'
 import { formatShare, formatWhole } from './format'
 
@@ -30,25 +30,6 @@ function readStoredExtra(key: string | undefined): number {
   } catch {
     return 0
   }
-}
-
-function ChangePill({ current, previous, comparison }: { current: number; previous: number; comparison: Comparison }): React.JSX.Element {
-  const change = percentChange(current, previous)
-  const rounded = change === null ? null : Math.round(change * 100)
-  const tone =
-    rounded === null || rounded === 0
-      ? 'text-zinc-500 dark:text-zinc-400'
-      : rounded > 0 === comparison.higherIsGood
-        ? 'text-emerald-700 dark:text-emerald-400'
-        : 'text-rose-600 dark:text-rose-400'
-  const text = rounded === null ? `New vs ${comparison.label}` : rounded === 0 ? `Same as ${comparison.label}` : `${rounded > 0 ? '+' : ''}${rounded}% vs ${comparison.label}`
-  return (
-    <span
-      className={`pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 whitespace-nowrap rounded-full border border-zinc-200 bg-white px-2 py-0.5 text-[11px] font-medium tabular-nums opacity-0 shadow-sm transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 dark:border-zinc-700 dark:bg-zinc-900 ${tone}`}
-    >
-      {text}
-    </span>
-  )
 }
 
 function BarRow({
@@ -83,7 +64,7 @@ function BarRow({
       <span className={`truncate text-zinc-700 dark:text-zinc-200 ${compact ? 'text-[13px]' : 'text-sm'}`}>{label}</span>
       <span className="relative flex items-center" style={{ height: barHeight }}>
         <span className="swatch block h-full rounded-r-[4px] bg-(--swatch)" style={swatchStyle(swatch, width)} aria-hidden />
-        {comparison ? <ChangePill current={cents} previous={previous} comparison={comparison} /> : null}
+        {comparison ? <ChangePill current={cents} previous={previous} comparedTo={comparison.label} higherIsGood={comparison.higherIsGood} /> : null}
       </span>
       <span className="flex items-baseline justify-end gap-2 tabular-nums">
         <span className={`font-medium text-zinc-900 dark:text-zinc-100 ${compact ? 'text-[13px]' : 'text-sm'}`}>{formatWhole(cents)}</span>

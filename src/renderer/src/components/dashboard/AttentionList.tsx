@@ -1,15 +1,19 @@
 import type { OverBudgetCategory } from '../../lib/dashboardMetrics'
+import { ChangePill } from './ChangePill'
 import { EmptyNote } from './Panel'
 import { formatWhole } from './format'
 
 export function AttentionList({
   overBudget,
   overBudgetLabel,
+  previous,
   needsReview,
   onReview
 }: {
   overBudget: OverBudgetCategory[]
   overBudgetLabel: string
+  /** Spend per category over the same span last period, with its label. */
+  previous?: { byCategory: Map<string, number>; comparedTo: string }
   needsReview: number
   onReview: () => void
 }): React.JSX.Element {
@@ -24,7 +28,21 @@ export function AttentionList({
           <h3 className="mb-2 text-xs text-zinc-500 dark:text-zinc-400">{overBudgetLabel}</h3>
           <ul className="space-y-2">
             {overBudget.map((row) => (
-              <li key={row.category} className="flex items-baseline justify-between gap-3 text-sm">
+              <li
+                key={row.category}
+                tabIndex={previous ? 0 : undefined}
+                className={`flex items-baseline justify-between gap-3 text-sm ${previous ? 'group relative rounded-md outline-none' : ''}`}
+              >
+                {previous ? (
+                  <ChangePill
+                    current={row.spent}
+                    previous={Math.max(0, previous.byCategory.get(row.category) ?? 0)}
+                    comparedTo={previous.comparedTo}
+                    higherIsGood={false}
+                    showAmount
+                    className="bottom-full right-0 mb-1"
+                  />
+                ) : null}
                 <span className="min-w-0 truncate text-zinc-700 dark:text-zinc-200">{row.category}</span>
                 <span className="shrink-0 text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
                   <span className="text-sm font-medium text-rose-600 dark:text-rose-400">{formatWhole(row.over)} over</span> {formatWhole(row.budget)} budget

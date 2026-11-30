@@ -2,7 +2,15 @@ import { useId } from 'react'
 import type { SpendingBreakdownMetrics } from '../../lib/spendingBreakdownMetrics'
 import { PIE_OVERFLOW_CAP, pieFillRadius } from '../../lib/dashboardMetrics'
 import { formatCurrency } from '../../lib/currency'
+import { ChangePill } from './ChangePill'
 import { formatShare, formatWhole } from './format'
+
+export interface NeedsWantsPrevious {
+  needs: number
+  wants: number
+  /** "Oct", "last week", "2025". */
+  comparedTo: string
+}
 
 const R = 42
 const EDGE = Math.ceil(R * PIE_OVERFLOW_CAP) + 2
@@ -60,10 +68,12 @@ function Slice({ tone, spent, budget, start, end, hatchId }: { tone: Tone; spent
   )
 }
 
-function LegendRow({ tone, spent, budget }: { tone: Tone; spent: number; budget: number }): React.JSX.Element {
+function LegendRow({ tone, spent, budget, previous, comparedTo }: { tone: Tone; spent: number; budget: number; previous?: number; comparedTo?: string }): React.JSX.Element {
   const over = budget > 0 && spent > budget
+  const compare = previous !== undefined && comparedTo !== undefined
   return (
-    <div className="min-w-0">
+    <div className={`min-w-0 ${compare ? 'group relative rounded-md outline-none' : ''}`} tabIndex={compare ? 0 : undefined}>
+      {compare ? <ChangePill current={spent} previous={previous} comparedTo={comparedTo} higherIsGood={false} showAmount className="bottom-full right-0 mb-1" /> : null}
       <div className="flex items-center justify-between gap-3">
         <span className="flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-200">
           <span className={`h-2.5 w-2.5 shrink-0 rounded-[3px] ${tone.swatch}`} aria-hidden />
@@ -89,7 +99,7 @@ function LegendRow({ tone, spent, budget }: { tone: Tone; spent: number; budget:
  * as money is spent, leaving a pale band of budget left; overspending spills past the
  * pie's edge in a dark hatch. Without budgets the slices fall back to the spending split.
  */
-export function NeedsWantsPie({ split }: { split: SpendingBreakdownMetrics }): React.JSX.Element {
+export function NeedsWantsPie({ split, previous }: { split: SpendingBreakdownMetrics; previous?: NeedsWantsPrevious }): React.JSX.Element {
   const idBase = useId().replace(/[^a-zA-Z0-9_-]/g, '')
   const needs = Math.max(0, split.needsSpent)
   const wants = Math.max(0, split.wantsSpent)
@@ -125,8 +135,8 @@ export function NeedsWantsPie({ split }: { split: SpendingBreakdownMetrics }): R
         )}
       </svg>
       <div className="flex min-w-0 flex-1 flex-col gap-3">
-        <LegendRow tone={TONES.needs} spent={needs} budget={split.needsBudget} />
-        <LegendRow tone={TONES.wants} spent={wants} budget={split.wantsBudget} />
+        <LegendRow tone={TONES.needs} spent={needs} budget={split.needsBudget} previous={previous?.needs} comparedTo={previous?.comparedTo} />
+        <LegendRow tone={TONES.wants} spent={wants} budget={split.wantsBudget} previous={previous?.wants} comparedTo={previous?.comparedTo} />
       </div>
     </div>
   )
