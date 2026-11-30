@@ -256,78 +256,84 @@ export function Dashboard() {
   return (
     <div className="h-full overflow-y-auto bg-white dark:bg-zinc-950">
       <div className="mx-auto max-w-[1240px] px-8 py-8">
-        <header className="mb-8 flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0">
-            <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">Dashboard</h1>
-            {status === 'ready' ? (
-              <div className="mt-3 flex flex-wrap items-start gap-x-10 gap-y-4">
-                <HeaderStat
-                  label={totals.net < 0 ? 'Net Lost' : 'Net Made'}
-                  value={formatSignedCurrency(totals.net)}
-                  tone={totals.net < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-300'}
-                />
-                <HeaderStat label="Total Income" value={formatCurrency(totals.income)} tone="text-emerald-700 dark:text-emerald-300">
-                  <PeriodChange
-                    change={previousTotals ? percentChange(totals.income, previousTotals.income) : null}
-                    comparedTo={comparedTo}
-                    comparedTitle={comparedTitle}
-                    higherIsGood
+        {/* Container queries keep the controls top right: one row when there is room, stacked
+            right-aligned rows when narrower, and below the totals only as a last resort. */}
+        <div className="@container mb-8">
+          <header className="flex flex-col gap-4 @md:flex-row @md:items-start @md:justify-between">
+            <div className="min-w-0 flex-1">
+              <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">Dashboard</h1>
+              {status === 'ready' ? (
+                <div className="mt-3 flex flex-wrap items-start gap-x-10 gap-y-4">
+                  <HeaderStat
+                    label={totals.net < 0 ? 'Net Lost' : 'Net Made'}
+                    value={formatSignedCurrency(totals.net)}
+                    tone={totals.net < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-300'}
                   />
-                </HeaderStat>
-                <HeaderStat label="Total Spent" value={formatCurrency(totals.spend)} tone="text-zinc-900 dark:text-zinc-100">
-                  <PeriodChange
-                    change={previousTotals ? percentChange(totals.spend, previousTotals.spend) : null}
-                    comparedTo={comparedTo}
-                    comparedTitle={comparedTitle}
-                    higherIsGood={false}
-                  />
-                </HeaderStat>
+                  <HeaderStat label="Total Income" value={formatCurrency(totals.income)} tone="text-emerald-700 dark:text-emerald-300">
+                    <PeriodChange
+                      change={previousTotals ? percentChange(totals.income, previousTotals.income) : null}
+                      comparedTo={comparedTo}
+                      comparedTitle={comparedTitle}
+                      higherIsGood
+                    />
+                  </HeaderStat>
+                  <HeaderStat label="Total Spent" value={formatCurrency(totals.spend)} tone="text-zinc-900 dark:text-zinc-100">
+                    <PeriodChange
+                      change={previousTotals ? percentChange(totals.spend, previousTotals.spend) : null}
+                      comparedTo={comparedTo}
+                      comparedTitle={comparedTitle}
+                      higherIsGood={false}
+                    />
+                  </HeaderStat>
+                </div>
+              ) : null}
+            </div>
+            <div className="flex shrink-0 flex-col items-start gap-2 @md:items-end @[63rem]:flex-row @[63rem]:items-center @[63rem]:gap-3">
+              <div className="flex items-center rounded-full border border-zinc-200 bg-white text-sm dark:border-zinc-700 dark:bg-zinc-900">
+                <button
+                  type="button"
+                  onClick={() => setAnchor((value) => stepDisplayAnchor(value, period, -1))}
+                  className="rounded-full px-3 py-1.5 text-zinc-500 transition-colors duration-150 hover:text-zinc-900 active:scale-[0.97] dark:hover:text-zinc-100"
+                  aria-label={`Previous ${period}`}
+                >
+                  <ChevronIcon direction="left" />
+                </button>
+                <div className="min-w-[132px] text-center text-xs font-medium tabular-nums text-zinc-700 dark:text-zinc-200" aria-live="polite">
+                  {formatDisplayAnchor(anchor, period)}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setAnchor((value) => stepDisplayAnchor(value, period, 1))}
+                  className="rounded-full px-3 py-1.5 text-zinc-500 transition-colors duration-150 hover:text-zinc-900 active:scale-[0.97] dark:hover:text-zinc-100"
+                  aria-label={`Next ${period}`}
+                >
+                  <ChevronIcon direction="right" />
+                </button>
               </div>
-            ) : null}
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center rounded-full border border-zinc-200 bg-white text-sm dark:border-zinc-700 dark:bg-zinc-900">
-              <button
-                type="button"
-                onClick={() => setAnchor((value) => stepDisplayAnchor(value, period, -1))}
-                className="rounded-full px-3 py-1.5 text-zinc-500 transition-colors duration-150 hover:text-zinc-900 active:scale-[0.97] dark:hover:text-zinc-100"
-                aria-label={`Previous ${period}`}
-              >
-                <ChevronIcon direction="left" />
-              </button>
-              <div className="min-w-[132px] text-center text-xs font-medium tabular-nums text-zinc-700 dark:text-zinc-200" aria-live="polite">
-                {formatDisplayAnchor(anchor, period)}
+              <div className="flex items-center gap-2 @[63rem]:gap-3">
+                <div className="inline-flex rounded-full bg-zinc-100 p-0.5 dark:bg-zinc-800" role="group" aria-label="Dashboard period">
+                  <SegmentedButton active={period === 'week'} onClick={() => setPeriod('week')}>Week</SegmentedButton>
+                  <SegmentedButton active={period === 'month'} onClick={() => setPeriod('month')}>Month</SegmentedButton>
+                  <SegmentedButton active={period === 'year'} onClick={() => setPeriod('year')}>Year</SegmentedButton>
+                </div>
+                <div className="inline-flex rounded-full bg-zinc-100 p-0.5 dark:bg-zinc-800" role="group" aria-label="Aid filters">
+                  <button
+                    type="button"
+                    aria-pressed={govAidActive}
+                    aria-label="Toggle government aid"
+                    title={govAidActive ? 'Government aid on: EBT spending is excluded' : 'Government aid'}
+                    onClick={toggleGovAid}
+                    className={`flex h-7 min-w-7 items-center justify-center rounded-full px-2 text-xs font-medium transition-colors ${
+                      govAidActive ? 'bg-amber-100 text-amber-900 shadow-sm dark:bg-amber-950/60 dark:text-amber-100' : 'text-zinc-500 dark:text-zinc-400'
+                    }`}
+                  >
+                    <GovAidIcon />
+                  </button>
+                </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setAnchor((value) => stepDisplayAnchor(value, period, 1))}
-                className="rounded-full px-3 py-1.5 text-zinc-500 transition-colors duration-150 hover:text-zinc-900 active:scale-[0.97] dark:hover:text-zinc-100"
-                aria-label={`Next ${period}`}
-              >
-                <ChevronIcon direction="right" />
-              </button>
             </div>
-            <div className="inline-flex rounded-full bg-zinc-100 p-0.5 dark:bg-zinc-800" role="group" aria-label="Dashboard period">
-              <SegmentedButton active={period === 'week'} onClick={() => setPeriod('week')}>Week</SegmentedButton>
-              <SegmentedButton active={period === 'month'} onClick={() => setPeriod('month')}>Month</SegmentedButton>
-              <SegmentedButton active={period === 'year'} onClick={() => setPeriod('year')}>Year</SegmentedButton>
-            </div>
-            <div className="inline-flex rounded-full bg-zinc-100 p-0.5 dark:bg-zinc-800" role="group" aria-label="Aid filters">
-              <button
-                type="button"
-                aria-pressed={govAidActive}
-                aria-label="Toggle government aid"
-                title={govAidActive ? 'Government aid on: EBT spending is excluded' : 'Government aid'}
-                onClick={toggleGovAid}
-                className={`flex h-7 min-w-7 items-center justify-center rounded-full px-2 text-xs font-medium transition-colors ${
-                  govAidActive ? 'bg-amber-100 text-amber-900 shadow-sm dark:bg-amber-950/60 dark:text-amber-100' : 'text-zinc-500 dark:text-zinc-400'
-                }`}
-              >
-                <GovAidIcon />
-              </button>
-            </div>
-          </div>
-        </header>
+          </header>
+        </div>
 
         {status === 'loading' ? (
           <DashboardSkeleton />
