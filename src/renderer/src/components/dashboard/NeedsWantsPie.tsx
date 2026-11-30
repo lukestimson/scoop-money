@@ -56,10 +56,15 @@ function wedgePath(inner: number, outer: number, start: number, end: number): st
   return `M ${point(inner, start)} L ${outerArc} L ${point(inner, end)} A ${inner} ${inner} 0 ${large} 0 ${point(inner, start)} Z`
 }
 
-function Slice({ tone, spent, budget, start, end, hatchId }: { tone: Tone; spent: number; budget: number; start: number; end: number; hatchId: string }): React.JSX.Element {
+/** Radius a slice's spending reaches, with a minimum visible spill when over budget. */
+function sliceRadius(spent: number, budget: number): number {
   const radius = pieFillRadius(spent, budget) * R
-  const over = radius > R
-  const fill = over ? Math.max(radius, R + MIN_OVERFLOW) : radius
+  return radius > R ? Math.max(radius, R + MIN_OVERFLOW) : radius
+}
+
+function Slice({ tone, spent, budget, start, end, hatchId }: { tone: Tone; spent: number; budget: number; start: number; end: number; hatchId: string }): React.JSX.Element {
+  const fill = sliceRadius(spent, budget)
+  const over = fill > R
   const summary = `${tone.label}: ${formatCurrency(spent)}${budget > 0 ? ` of ${formatCurrency(budget)}` : ''}`
   return (
     <g>
@@ -84,7 +89,7 @@ function LegendRow({ tone, spent, budget, previous, comparedTo }: { tone: Tone; 
         </span>
         {budget > 0 ? (
           <span className={`whitespace-nowrap text-[11px] tabular-nums ${over ? 'font-medium text-rose-600 dark:text-rose-400' : 'text-zinc-500 dark:text-zinc-400'}`}>
-            {formatShare(spent / budget)} used
+            {formatShare(spent / budget)}
           </span>
         ) : null}
       </div>
@@ -92,7 +97,7 @@ function LegendRow({ tone, spent, budget, previous, comparedTo }: { tone: Tone; 
         <span className={`text-sm font-medium ${over ? 'text-rose-600 dark:text-rose-400' : 'text-zinc-900 dark:text-zinc-100'}`}>{formatWhole(spent)}</span>
         {budget > 0 ? ` of ${formatWhole(budget)}` : ''}
       </div>
-      {over ? <div className="truncate pl-[18px] text-[11px] tabular-nums text-rose-600 dark:text-rose-400">{formatWhole(spent - budget)} over budget</div> : null}
+      {over ? <div className="truncate pl-[18px] text-[11px] tabular-nums text-rose-600 dark:text-rose-400">{formatWhole(spent - budget)} over</div> : null}
     </div>
   )
 }
@@ -111,6 +116,11 @@ export function NeedsWantsPie({ split, previous }: { split: SpendingBreakdownMet
   const wantsWeight = hasBudget ? split.wantsBudget : wants
   const total = needsWeight + wantsWeight
   const needsEnd = total > 0 ? (needsWeight / total) * Math.PI * 2 : 0
+  // Dividers stop at the edge unless both slices spill, where they keep the two spills apart.
+  const dividerLength = Math.max(
+    R,
+    Math.min(sliceRadius(needs, hasBudget ? split.needsBudget : needs), sliceRadius(wants, hasBudget ? split.wantsBudget : wants))
+  )
 
   return (
     <div className="flex items-center gap-4">
@@ -126,8 +136,7 @@ export function NeedsWantsPie({ split, previous }: { split: SpendingBreakdownMet
         {total === 0 ? (
           <circle r={R} className="fill-zinc-100 dark:fill-zinc-800" />
         ) : (
-          // A 2px surface-colored stroke keeps slices and layers visibly apart.
-          <g className="stroke-white dark:stroke-[#121214]" strokeWidth={2} strokeLinejoin="round">
+          <g>
             {needsWeight > 0 ? (
               <Slice tone={TONES.needs} spent={needs} budget={hasBudget ? split.needsBudget : needs} start={0} end={needsEnd} hatchId={`${idBase}-needs`} />
             ) : null}
@@ -136,8 +145,14 @@ export function NeedsWantsPie({ split, previous }: { split: SpendingBreakdownMet
             ) : null}
           </g>
         )}
-        {/* The budget edge: anything spilling past this circle is overspending. */}
-        <circle r={R} fill="none" strokeWidth={1.5} className="stroke-zinc-400 dark:stroke-zinc-500" />
+        {/* White dividers between the needs and wants slices. */}
+        {total > 0 && needsWeight > 0 && wantsWeight > 0
+          ? [0, needsEnd].map((angle) => (
+              <line key={angle} x1={0} y1={0} x2={dividerLength * Math.sin(angle)} y2={-dividerLength * Math.cos(angle)} strokeWidth={2} className="stroke-white" />
+            ))
+          : null}
+        {/* The budget edge: anything spilling past this circle is overspending. White would vanish on the light card. */}
+        <circle r={R} fill="none" strokeWidth={2} className="stroke-zinc-400 dark:stroke-white" />
       </svg>
       <div className="flex min-w-0 flex-1 flex-col gap-3">
         <LegendRow tone={TONES.needs} spent={needs} budget={split.needsBudget} previous={previous?.needs} comparedTo={previous?.comparedTo} />
