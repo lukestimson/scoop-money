@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 import type { RankedList } from '../../lib/dashboardMetrics'
 import { OTHER_COLOR } from '../../lib/categoryColors'
+import { magnitudeColors, type MagnitudeHue } from '../../lib/magnitudeColors'
 import { formatCurrency } from '../../lib/currency'
 import { EmptyNote } from './Panel'
 import { formatShare, formatWhole } from './format'
@@ -27,22 +28,26 @@ function BarRow({ label, cents, share, swatch, max, title }: { label: string; ce
   )
 }
 
-/** Ranked horizontal bars, each colored by its entity and labelled by name, with the tail rolled into gray "Other". */
+/**
+ * Ranked horizontal bars in one hue: each bar's depth follows its value as a share of the
+ * largest row, so the top row is the deepest color. The rolled-up tail stays neutral gray.
+ */
 export function SourceBars({
   ranked,
-  colorFor,
+  hue,
   restNoun,
   emptyText,
   ariaLabel
 }: {
   ranked: RankedList
-  colorFor: (label: string) => Swatch
+  hue: MagnitudeHue
   restNoun: [singular: string, plural: string]
   emptyText: string
   ariaLabel: string
 }): React.JSX.Element {
   if (ranked.rows.length === 0) return <EmptyNote>{emptyText}</EmptyNote>
   const max = Math.max(...ranked.rows.map((row) => row.cents), ranked.rest?.cents ?? 0)
+  const top = ranked.rows[0].cents
 
   return (
     <ul className="-mx-2 space-y-1" aria-label={ariaLabel}>
@@ -52,7 +57,7 @@ export function SourceBars({
           label={row.label}
           cents={row.cents}
           share={row.share}
-          swatch={colorFor(row.label)}
+          swatch={magnitudeColors(hue, row.cents / top)}
           max={max}
           title={`${row.label}: ${formatCurrency(row.cents)}`}
         />

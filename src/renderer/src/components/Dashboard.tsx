@@ -3,8 +3,6 @@ import { format } from 'date-fns'
 import { formatCurrency } from '../lib/currency'
 import { getDisplayPeriodBounds, stepDisplayAnchor, formatDisplayAnchor, DisplayPeriod } from '../lib/dates'
 import type { BudgetItem, BudgetLineItem, IncomeEntry, Transaction } from '../../../types/money'
-import { resolveIncomeTypeColorHex, subscribeIncomeTypeColors } from '../lib/incomeTypeColors'
-import { categoryColors } from '../lib/categoryColors'
 import { useAppContext } from '../context/AppContext'
 import {
   getStoredBudgetType,
@@ -87,11 +85,6 @@ function previousPeriodLabel(previousAnchor: Date, period: DisplayPeriod): strin
   return format(previousAnchor, 'MMM')
 }
 
-const incomeSwatch = (label: string): { light: string; dark: string } => {
-  const hex = resolveIncomeTypeColorHex(label)
-  return { light: hex, dark: hex }
-}
-
 function DashboardSkeleton(): React.JSX.Element {
   const block = 'rounded-2xl bg-zinc-100 motion-safe:animate-pulse dark:bg-zinc-900'
   return (
@@ -120,7 +113,6 @@ export function Dashboard() {
   const [aidFilters, setAidFilters] = useState<Set<BudgetAidFilter>>(() => loadStoredBudgetAidFilters())
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [retry, setRetry] = useState(0)
-  const [, setColorVersion] = useState(0)
   const budgetType = getStoredBudgetType()
 
   useEffect(() => {
@@ -148,7 +140,6 @@ export function Dashboard() {
   }, [dataVersion, budgetType, retry])
 
   useEffect(() => subscribeBudgetAidFilters(() => setAidFilters(loadStoredBudgetAidFilters())), [])
-  useEffect(() => subscribeIncomeTypeColors(() => setColorVersion((value) => value + 1)), [])
 
   const { start, end } = getDisplayPeriodBounds(anchor, period)
   const previousAnchor = stepDisplayAnchor(anchor, period, -1)
@@ -300,10 +291,10 @@ export function Dashboard() {
             <div className="grid gap-4 xl:grid-cols-3">
               <div className="flex min-w-0 flex-col gap-4 xl:col-span-2">
                 <Panel title="Income by source">
-                  <SourceBars ranked={incomeSources} colorFor={incomeSwatch} restNoun={['source', 'sources']} emptyText="No income in this period." ariaLabel="Income by source" />
+                  <SourceBars ranked={incomeSources} hue="green" restNoun={['source', 'sources']} emptyText="No income in this period." ariaLabel="Income by source" />
                 </Panel>
                 <Panel title="Spending by category">
-                  <SourceBars ranked={categories} colorFor={categoryColors} restNoun={['category', 'categories']} emptyText="No spending in this period." ariaLabel="Spending by category" />
+                  <SourceBars ranked={categories} hue="red" restNoun={['category', 'categories']} emptyText="No spending in this period." ariaLabel="Spending by category" />
                 </Panel>
               </div>
               <Panel title="Budget" meta={<BudgetAidIndicators filters={aidFilters} />}>

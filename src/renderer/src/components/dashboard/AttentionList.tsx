@@ -1,5 +1,4 @@
 import type { OverBudgetCategory } from '../../lib/dashboardMetrics'
-import { categorySwatchStyle } from '../../lib/categoryColors'
 import { EmptyNote } from './Panel'
 import { formatWhole } from './format'
 
@@ -26,10 +25,7 @@ export function AttentionList({
           <ul className="space-y-2">
             {overBudget.map((row) => (
               <li key={row.category} className="flex items-baseline justify-between gap-3 text-sm">
-                <span className="flex min-w-0 items-center gap-2">
-                  <span className="swatch h-2.5 w-2.5 shrink-0 rounded-[3px] bg-(--swatch)" style={categorySwatchStyle(row.category)} aria-hidden />
-                  <span className="truncate text-zinc-700 dark:text-zinc-200">{row.category}</span>
-                </span>
+                <span className="min-w-0 truncate text-zinc-700 dark:text-zinc-200">{row.category}</span>
                 <span className="shrink-0 text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
                   <span className="text-sm font-medium text-rose-600 dark:text-rose-400">{formatWhole(row.over)} over</span> {formatWhole(row.budget)} budget
                 </span>
