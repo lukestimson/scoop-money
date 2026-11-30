@@ -1,3 +1,5 @@
+import type { NetWorthState, ManualWorthInput } from '../../../types/netWorth'
+import { worthTotals } from '../../../types/netWorthMath'
 import type {
   Account,
   AiProvider,
@@ -498,10 +500,37 @@ function syncPreviewBudgetTotals(category: string): void {
   item.updated_at = now
 }
 
+// Browser-only fixtures; desktop net worth uses the encrypted Plaid connection.
+function demoWorth(): NetWorthState {
+  const saved = localStorage.getItem('scoop_demo_net_worth')
+  if (saved) return JSON.parse(saved)
+  const now = new Date().toISOString()
+  return { accounts: [
+    {id:'demo:savings', name:'Savings', institution:'Demo bank', category:'savings', amount:1200000, currency:'USD', source:'plaid', mask:'1234', fetchedAt:now, balanceUpdatedAt:null, stale:false, error:null},
+    {id:'demo:investment', name:'Brokerage', institution:'Demo investment', category:'investments', amount:800000, currency:'USD', source:'plaid', mask:'5678', fetchedAt:now, balanceUpdatedAt:null, stale:false, error:null},
+    {id:'demo:debt', name:'Credit card', institution:'Demo bank', category:'debt', amount:25000, currency:'USD', source:'plaid', mask:'9012', fetchedAt:now, balanceUpdatedAt:null, stale:false, error:null},
+    {id:'manual:fidelity-roth', name:'Roth IRA', institution:'Fidelity', category:'investments', amount:300000, currency:'USD', source:'manual', mask:null, fetchedAt:null, balanceUpdatedAt:null, stale:false, error:null}
+  ], history:[], errors:[], lastAttemptAt:now, lastSuccessAt:now }
+}
+function saveDemoWorth(state: NetWorthState): NetWorthState {
+  const totals = worthTotals(state.accounts)
+  const now = new Date().toISOString(), day = now.slice(0,10)
+  state = {...state, lastAttemptAt:now, history:[...state.history.filter(p=>p.day!==day), {day, recordedAt:now, assets:totals.assets, debt:totals.debt, netWorth:totals.netWorth}]}
+  localStorage.setItem('scoop_demo_net_worth', JSON.stringify(state))
+  return state
+}
+
 export function installBrowserMockApi(): void {
   if (typeof window === 'undefined' || window.api) return
 
   const api: MoneyAPI = {
+    getNetWorth: async () => demoWorth(),
+    refreshNetWorth: async () => saveDemoWorth(demoWorth()),
+    saveManualWorth: async (input: ManualWorthInput) => {
+      const state = demoWorth(), id = input.id ?? `manual:${crypto.randomUUID()}`
+      return saveDemoWorth({...state, accounts:[...state.accounts.filter(a=>a.id!==id), {...input,id,source:'manual',currency:'USD',mask:null,fetchedAt:new Date().toISOString(),balanceUpdatedAt:new Date().toISOString(),stale:false,error:null}]})
+    },
+    deleteManualWorth: async id => { const state=demoWorth(); return saveDemoWorth({...state,accounts:state.accounts.filter(a=>a.id!==id)}) },
     getPlaidAutomaticStatus: async () => ({enabled:false,intervalHours:4,bindings:[],items:[],imported:0,incomeImported:0,undoCount:0,review:[],excluded:[]}),
     configurePlaidAutomatic: async () => {throw new Error('Plaid requires the desktop app.')},
     syncPlaidNow: async () => {throw new Error('Plaid requires the desktop app.')},
@@ -509,6 +538,7 @@ export function installBrowserMockApi(): void {
     undoPlaidReview: async () => {throw new Error('Plaid requires the desktop app.')},
     previewPlaidSpendingAccount: async () => { throw new Error('Plaid preview requires the desktop app.') },
     previewPlaidCapitalOne: async () => { throw new Error('Plaid preview requires the desktop app.') },
+    getPlaidAccountSnapshot: async () => ({environment: 'sandbox', fetchedAt: new Date().toISOString(), balanceSource: 'cached', items: []}),
     getPlaidConnectionStatus: async () => ({ configured: false, environment: 'sandbox', pending: false, connections: [] }),
     savePlaidCredentials: async () => { throw new Error('Bank connections require the desktop app.') },
     openPlaidLink: async () => { throw new Error('Bank connections require the desktop app.') },

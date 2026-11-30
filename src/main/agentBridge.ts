@@ -1,3 +1,4 @@
+import { getNetWorth, refreshNetWorth } from './netWorth'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
@@ -43,7 +44,7 @@ import {
 } from './database'
 import { getBackupRetention, listBackups, runBackup, setBackupRetention } from './backup'
 import { autoStatus, configureAutoImports, syncAutomaticImports, resolveAutomaticReview, undoAutomaticReview } from './plaidAuto'
-import { getPlaidConnectionStatus, previewPlaidCapitalOne, calibratePlaidHistory, inspectPlaidSpendingAccount, previewPlaidSpendingAccount } from './plaidConnection'
+import { getPlaidAccountSnapshot, getPlaidConnectionStatus, previewPlaidCapitalOne, calibratePlaidHistory, inspectPlaidSpendingAccount, previewPlaidSpendingAccount } from './plaidConnection'
 import {
   AGENT_BRIDGE_VERSION,
   createAgentRpcDispatcher,
@@ -260,6 +261,9 @@ function createAgentMethods(
   userDataDir: string
 ): Record<string, (params: AgentRpcParams) => unknown | Promise<unknown>> {
   return {
+    'netWorth.get': () => getNetWorth(),
+    'netWorth.refresh': () => refreshNetWorth(),
+    'plaid.accounts': () => getPlaidAccountSnapshot(),
     'plaid.status': () => getPlaidConnectionStatus(),
     'plaid.auto.status': () => autoStatus(),
     'plaid.auto.sync': () => syncAutomaticImports(),

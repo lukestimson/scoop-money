@@ -10,6 +10,10 @@ import type {
 } from '../types/money'
 
 const api: MoneyAPI = {
+  getNetWorth: () => ipcRenderer.invoke('netWorth:get'),
+  refreshNetWorth: () => ipcRenderer.invoke('netWorth:refresh'),
+  saveManualWorth: (input) => ipcRenderer.invoke('netWorth:saveManual', input),
+  deleteManualWorth: (id) => ipcRenderer.invoke('netWorth:deleteManual', id),
   getPlaidAutomaticStatus: () => ipcRenderer.invoke('plaid:autoStatus'),
   configurePlaidAutomatic: (input) => ipcRenderer.invoke('plaid:autoConfigure',input),
   syncPlaidNow: () => ipcRenderer.invoke('plaid:syncNow'),
@@ -17,6 +21,7 @@ const api: MoneyAPI = {
   undoPlaidReview: () => ipcRenderer.invoke('plaid:undoReview'),
   previewPlaidSpendingAccount: (input) => ipcRenderer.invoke('plaid:previewSpending', input),
   previewPlaidCapitalOne: (input) => ipcRenderer.invoke('plaid:previewCapitalOne', input),
+  getPlaidAccountSnapshot: () => ipcRenderer.invoke('plaid:accounts'),
   getPlaidConnectionStatus: () => ipcRenderer.invoke('plaid:status'),
   savePlaidCredentials: (input) => ipcRenderer.invoke('plaid:saveCredentials', input),
   openPlaidLink: () => ipcRenderer.invoke('plaid:openLink'),

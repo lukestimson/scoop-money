@@ -3,6 +3,7 @@ import { DisplayPeriod } from '../lib/dates'
 
 export type NavPage =
   | 'dashboard'
+  | 'net-worth'
   | 'living-expenses'
   | 'income'
   | 'transactions'

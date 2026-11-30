@@ -9,6 +9,8 @@ import type { ChatCompletionContentPart, ChatCompletionMessageParam, ChatComplet
 import type { AiPromptSettings, AiProvider, AiProviderState, ChatAttachment, ChatMessage, ChatResult, ModelInfo, SetModelIdResult } from '../types/money'
 import { parseLocalDateToUnix } from '../types/dateParsing'
 import { accumulateAnthropicUsage, accumulateOpenAiUsage, createUsageAccumulator, toUsageSummary } from './aiUsageCost'
+import { anthropicReplyBudget, classifyAnthropicReply } from './aiReplyPolicy'
+import { summarizeSpending } from './aiSpendingSummary'
 import {
   DEFAULT_MODELS,
   DEFAULT_PROVIDER,
@@ -247,26 +249,37 @@ async function chatWithAnthropic(
   let dataChanged = false
   let usageAcc = createUsageAccumulator()
   const tools = getAnthropicToolsForRequest(pageId, message, attachments)
+  let truncatedRetries = 0
+  let emptyRetries = 0
 
   for (let round = 0; round < MAX_TOOL_ROUNDS; round += 1) {
     const response = await client.messages.create({
       model: currentModels.anthropic,
-      max_tokens: 1400,
+      ...anthropicReplyBudget(currentModels.anthropic, truncatedRetries > 0),
       system: buildSystemPrompt(pageId),
       tools,
       messages
     } as Anthropic.MessageCreateParamsNonStreaming)
     usageAcc = accumulateAnthropicUsage(usageAcc, currentModels.anthropic, response.usage)
 
-    messages.push({ role: 'assistant', content: response.content as never })
-    const toolBlocks = response.content.filter((block) => block.type === 'tool_use')
-    if (toolBlocks.length === 0) {
-      const text = response.content
-        .filter((block) => block.type === 'text')
-        .map((block) => block.text)
-        .join('\n')
-      return { text: text || 'Done.', dataChanged, usage: toUsageSummary(usageAcc) }
+    const decision = classifyAnthropicReply(response)
+    if (decision.kind === 'truncated') {
+      if (truncatedRetries++ === 0) continue
+      return { text: `The AI ran out of response space before finishing.${dataChanged ? ' Some changes were saved; check them before retrying.' : ' Please try again.'}`, dataChanged, usage: toUsageSummary(usageAcc) }
     }
+    if (decision.kind === 'empty') {
+      if (emptyRetries++ === 0) {
+        messages.push({role:'user',content:'Please provide a readable answer to my question. Use the data tools if needed and state the result. Do not repeat any changes that were already completed.'})
+        continue
+      }
+      return {text:`The AI returned no readable answer.${dataChanged ? ' Some changes were saved; check them before retrying.' : ' Please try again.'}`,dataChanged,usage:toUsageSummary(usageAcc)}
+    }
+    if (decision.kind === 'context') return {text:'This conversation exceeded the model context limit. Start a new chat for this question.',dataChanged,usage:toUsageSummary(usageAcc)}
+    if (decision.kind === 'refusal') return {text:decision.text || 'The AI declined to answer this request.',dataChanged,usage:toUsageSummary(usageAcc)}
+    messages.push({ role: 'assistant', content: response.content as never })
+    if (decision.kind === 'paused') continue
+    if (decision.kind === 'text') return {text:decision.text,dataChanged,usage:toUsageSummary(usageAcc)}
+    const toolBlocks = response.content.filter((block) => block.type === 'tool_use')
 
     const toolResults = toolBlocks.map((block) => {
       const result = executeTool(block.name, block.input)
@@ -327,7 +340,7 @@ async function chatWithOpenAi(
       tool_calls: choice.tool_calls
     })
     if (!choice.tool_calls || choice.tool_calls.length === 0) {
-      return { text: choice.content || 'Done.', dataChanged, usage: toUsageSummary(usageAcc) }
+      return { text: choice.content?.trim() || 'The AI returned no readable answer. Please try again.', dataChanged, usage: toUsageSummary(usageAcc) }
     }
 
     for (const call of choice.tool_calls) {
@@ -506,6 +519,7 @@ function buildSystemPrompt(pageId: string): string {
     rendered +=
       '\n\nYou are on the Income page. During imports or pasted shoot logging, create new rows only. Do not update an existing income entry unless the user explicitly asks to edit an existing row and provides the exact entry id. Repeated or similar shoot names across different dates are separate income entries, not updates to prior rows.'
   }
+  rendered += '\n\nFor spending analysis, use get_spending_summary with the requested month and merchant/name fragments. recentTransactions is a partial list, so do not total it as complete history. Answer the actual question with the amount and period. Do not modify records in response to a question.'
   return rendered
 }
 
@@ -558,6 +572,8 @@ function buildSnapshot(): unknown {
     section: line.section
   }))
   return {
+    currentDate: new Date().toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' }),
+    timeZone: 'America/Los_Angeles',
     units: 'integer cents',
     transactionSignConvention: 'negative amounts are spending/outflows; positive amounts are reimbursements/refunds/credits/offsets that reduce spending',
     totals: { totalExpenseNet, totalExpenseOutflows, totalExpenseOffsets, totalIncome, netAfterExpenses: totalIncome - totalExpenseNet },
@@ -723,12 +739,7 @@ function executeTool(name: string, input: unknown): unknown {
     const row = updateIncomeEntry(id, patch)
     return { success: true, id: row.id }
   }
-  if (name === 'get_spending_summary') {
-    const category = data.category ? String(data.category) : ''
-    const txs = getAllTransactions(category ? { category } : {})
-    const spent = txs.reduce((sum, tx) => sum - tx.amount, 0)
-    return { period: data.period ?? 'all', category: category || null, spent, count: txs.length }
-  }
+  if (name === 'get_spending_summary') return summarizeSpending(getAllTransactions(), data)
   if (name === 'get_budget_comparison') {
     const budget = getAllBudgetItems()
     const transactions = getAllTransactions()
@@ -960,12 +971,14 @@ const APP_TOOLS = [
   },
   {
     name: 'get_spending_summary',
-    description: 'Get a compact spending summary.',
+    description: 'Calculate exact net spending in integer cents for a period, category, account, and/or merchant. Use this for spending questions instead of estimating from recentTransactions, which is only a partial snapshot.',
     input_schema: {
       type: 'object',
       properties: {
-        period: { type: 'string' },
-        category: { type: 'string' }
+        period: { type: 'string', description: 'YYYY-MM for a month, YYYY for a year, this_month, last_month, or all. Resolve omitted years from currentDate.' },
+        category: { type: 'string' },
+        description_contains: { type: 'array', items: { type: 'string' }, description: 'Match ANY case/punctuation-insensitive description fragment. For Lyft bikes use [LYFTBIK, LYFT BIKE]; exclude car rides unless asked for all Lyft.' },
+        account_id: { type: 'integer', description: 'Optional account ID to restrict results.' }
       },
       required: ['period']
     }

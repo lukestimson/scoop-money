@@ -1,3 +1,4 @@
+import { getNetWorth, refreshNetWorth, saveManualWorth, deleteManualWorth, initNetWorth } from './netWorth'
 import { join } from 'path'
 import { existsSync } from 'node:fs'
 import { app, BrowserWindow, ipcMain, nativeImage, shell } from 'electron'
@@ -62,7 +63,7 @@ import {
 } from './backup'
 import { startAgentBridge } from './agentBridge'
 import { autoStatus, configureAutoImports, syncAutomaticImports, resolveAutomaticReview, undoAutomaticReview, initAutomaticImports } from './plaidAuto'
-import { getPlaidConnectionStatus, savePlaidCredentials, openPlaidLink, finishPlaidLink, archivePlaidLink, searchPlaidInstitutions, previewPlaidCapitalOne, previewPlaidSpendingAccount } from './plaidConnection'
+import { getPlaidAccountSnapshot, getPlaidConnectionStatus, savePlaidCredentials, openPlaidLink, finishPlaidLink, archivePlaidLink, searchPlaidInstitutions, previewPlaidCapitalOne, previewPlaidSpendingAccount } from './plaidConnection'
 import {
   chatWithMoney,
   getAiPromptSettings,
@@ -185,11 +186,16 @@ function createWindow(): void {
 }
 
 function registerIpcHandlers(): void {
+  ipcMain.handle('netWorth:get', () => getNetWorth())
+  ipcMain.handle('netWorth:refresh', () => refreshNetWorth())
+  ipcMain.handle('netWorth:saveManual', (_event, input) => saveManualWorth(input))
+  ipcMain.handle('netWorth:deleteManual', (_event, id) => deleteManualWorth(id))
   ipcMain.handle('plaid:autoStatus', () => autoStatus())
   ipcMain.handle('plaid:autoConfigure', (_event, input) => configureAutoImports(input))
   ipcMain.handle('plaid:syncNow', () => syncAutomaticImports())
   ipcMain.handle('plaid:resolveReview', (_event, input) => resolveAutomaticReview(input))
   ipcMain.handle('plaid:undoReview', () => undoAutomaticReview())
+  ipcMain.handle('plaid:accounts', () => getPlaidAccountSnapshot())
   ipcMain.handle('plaid:status', () => getPlaidConnectionStatus())
   ipcMain.handle('plaid:previewSpending', (_event, input) => previewPlaidSpendingAccount(input))
   ipcMain.handle('plaid:previewCapitalOne', (_event, input) => previewPlaidCapitalOne(input))
@@ -306,6 +312,7 @@ app.whenReady().then(() => {
   getAvailableModels().catch(() => undefined)
   createWindow()
   initAutomaticImports(notifyRendererDataMutated)
+  initNetWorth()
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

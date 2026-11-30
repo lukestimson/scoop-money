@@ -303,6 +303,10 @@ export interface PeriodGroup {
 }
 
 export interface MoneyAPI {
+  getNetWorth(): Promise<import('./netWorth').NetWorthState>
+  refreshNetWorth(): Promise<import('./netWorth').NetWorthState>
+  saveManualWorth(input: import('./netWorth').ManualWorthInput): Promise<import('./netWorth').NetWorthState>
+  deleteManualWorth(id: string): Promise<import('./netWorth').NetWorthState>
   getPlaidAutomaticStatus(): Promise<import('./plaidAuto').AutoStatus>
   configurePlaidAutomatic(input:{enabled:boolean;accounts?:Array<{accountId:string;localAccountId:number;startDate:string}>}): Promise<import('./plaidAuto').AutoStatus>
   syncPlaidNow(): Promise<import('./plaidAuto').AutoStatus>
@@ -310,6 +314,7 @@ export interface MoneyAPI {
   undoPlaidReview(): Promise<import('./plaidAuto').AutoStatus>
   previewPlaidSpendingAccount(input: { accountId: string; localAccountId: number; month: string }): Promise<import('./plaidImport').PlaidImportPreview>
   previewPlaidCapitalOne(input: { accountId: string; localAccountId: number; month: string }): Promise<import('./plaidImport').PlaidImportPreview>
+  getPlaidAccountSnapshot(): Promise<import('./plaid').PlaidAccountSnapshot>
   getPlaidConnectionStatus(): Promise<import('./plaid').PlaidConnectionStatus>
   savePlaidCredentials(input: import('./plaid').PlaidCredentials): Promise<import('./plaid').PlaidConnectionStatus>
   openPlaidLink(): Promise<import('./plaid').PlaidConnectionStatus>

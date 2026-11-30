@@ -1,3 +1,4 @@
+import { NetWorth } from './components/NetWorth'
 import { Analytics } from './components/Analytics'
 import { Dashboard } from './components/Dashboard'
 import { IncomeActual } from './components/Income'
@@ -34,6 +35,7 @@ export default function App() {
           <NavButton label="Living Expenses" active={activeNav === 'living-expenses'} onClick={() => setActiveNav('living-expenses')} />
           <NavButton label="Income" active={activeNav === 'income'} onClick={() => setActiveNav('income')} />
           <NavButton label="Transactions" active={activeNav === 'transactions'} onClick={() => setActiveNav('transactions')} />
+          <NavButton label="Net Worth" active={activeNav === 'net-worth'} onClick={() => setActiveNav('net-worth')} />
           <NavButton label="Analytics" active={activeNav === 'analytics'} onClick={() => setActiveNav('analytics')} />
           <NavButton label="Settings" active={activeNav === 'settings'} onClick={() => setActiveNav('settings')} />
         </nav>
@@ -43,6 +45,7 @@ export default function App() {
         {activeNav === 'living-expenses' ? <LivingExpenses /> : null}
         {activeNav === 'income' ? <IncomeActual /> : null}
         {activeNav === 'transactions' ? <Transactions /> : null}
+        {activeNav === 'net-worth' ? <NetWorth /> : null}
         {activeNav === 'analytics' ? <Analytics /> : null}
         {activeNav === 'settings' ? <Settings /> : null}
       </main>

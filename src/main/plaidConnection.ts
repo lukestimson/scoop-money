@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { randomUUID, createHash } from 'node:crypto'
 import type { AutoBatch, AutoBinding } from '../types/plaidAuto'
 import { fetchSyncBatch } from './plaidAutoCore'
-import type { PlaidCredentials, PlaidConnectionStatus } from '../types/plaid'
+import type { PlaidCredentials, PlaidConnectionStatus, PlaidAccountSnapshot } from '../types/plaid'
 import { getAllAccounts, getAllTransactions, getImportTransactionRules, applyRulesToCategory, getPlaidMerchantRules, savePlaidMerchantRules, backupDatabase } from './database'
 import { runBackup } from './backup'
 import { reconcileCapitalOneCsv } from './plaidCsvReconciliation'
@@ -102,6 +102,40 @@ async function plaidRequest<T>(
 
 export function getPlaidConnectionStatus(): PlaidConnectionStatus {
   return connectionStatus(readVault())
+}
+
+// Only the free cached endpoint: no product activation or paid balance refresh.
+export function getPlaidAccountSnapshot(): Promise<PlaidAccountSnapshot> {
+  return exclusive(async () => {
+    const vault = readVault()
+    const items: PlaidAccountSnapshot['items'] = []
+    for (const item of vault.items) {
+      try {
+        const response = await plaidRequest<{ accounts: Array<{
+          account_id: string; name: string; mask: string | null
+          type: string; subtype: string | null
+          balances: { current: number | null; available: number | null; limit: number | null
+            iso_currency_code: string | null; unofficial_currency_code: string | null
+            last_updated_datetime?: string | null }
+        }> }>(vault, '/accounts/get', { access_token: item.accessToken })
+        items.push({ itemId: item.itemId, institution: item.institution, error: null,
+          accounts: response.accounts.map(account => ({
+            id: account.account_id, name: account.name, mask: account.mask,
+            type: account.type, subtype: account.subtype,
+            current: account.balances.current, available: account.balances.available,
+            limit: account.balances.limit, currency: account.balances.iso_currency_code,
+            unofficialCurrency: account.balances.unofficial_currency_code,
+            balanceUpdatedAt: account.balances.last_updated_datetime ?? null
+          })) })
+      } catch (error) {
+        items.push({ itemId: item.itemId, institution: item.institution,
+          error: error instanceof Error && error.message.startsWith('Plaid:')
+            ? error.message : 'Unable to retrieve cached account balances.', accounts: [] })
+      }
+    }
+    return { environment: vault.credentials?.environment ?? activeEnvironment(),
+      fetchedAt: new Date().toISOString(), balanceSource: 'cached', items }
+  })
 }
 
 export async function verifyAutoBinding(input: { accountId:string; localAccountId:number; startDate:string }): Promise<AutoBinding> {

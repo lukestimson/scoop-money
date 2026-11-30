@@ -136,69 +136,96 @@ export function PlaidAutomaticImports({
     await window.api.configurePlaidAutomatic({ enabled: true, accounts });
     return window.api.syncPlaidNow();
   }
+  async function syncAll(): Promise<AutoStatus> {
+    const [transactions, balances] = await Promise.allSettled([
+      status?.enabled
+        ? window.api.syncPlaidNow()
+        : window.api.getPlaidAutomaticStatus(),
+      window.api.refreshNetWorth(),
+    ]);
+    const problems: string[] = [];
+    if (transactions.status === "fulfilled") setStatus(transactions.value);
+    else problems.push(`Transactions: ${String(transactions.reason)}`);
+    if (balances.status === "rejected")
+      problems.push(`Balances: ${String(balances.reason)}`);
+    else if (balances.value.errors.length)
+      problems.push(...balances.value.errors);
+    if (problems.length) throw new Error(problems.join(" · "));
+    return (transactions as PromiseFulfilledResult<AutoStatus>).value;
+  }
   const button =
-    "rounded border px-3 py-2 text-sm disabled:opacity-40 dark:border-zinc-600";
+    "rounded-full border border-zinc-200 px-3 py-1.5 text-xs font-medium disabled:opacity-40 dark:border-zinc-700";
   return (
     <div
       ref={panelRef}
-      className="mt-4 rounded-lg border border-zinc-200 p-4 dark:border-zinc-700"
+      className="mt-2 border-t border-zinc-100 pt-3 dark:border-zinc-800"
     >
-      <h3 className="font-semibold">Automatic transaction imports</h3>
-      <p className="mt-2 text-sm text-zinc-500">
-        Sync on launch and every four hours while Scoop Money is running. Sync
-        now checks data already available from Plaid; it does not request the
-        separately billed bank refresh.
-      </p>
       {status && (
         <>
-          <p className="my-2 text-sm" role="status">
-            {status.enabled
-              ? "Automatic imports enabled"
-              : "Automatic imports paused"}{" "}
-            · {status.imported} spending imported · {status.incomeImported}{" "}
-            income imported · {status.review.length} need review
-          </p>
-          {status.bindings.length ? (
-            <ul className="my-2 text-xs">
-              {status.bindings.map((b) => (
-                <li key={b.accountId}>
-                  {b.name} · importing posted transactions from {b.startDate}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <label className="my-2 block text-sm">
-              Import start date{" "}
-              <input
-                className="rounded border bg-transparent p-2"
-                type="date"
-                value={startDate}
-                disabled={busy}
-                onChange={(e) => setStartDate(e.target.value)}
-              />
-              <span className="ml-2 text-xs text-zinc-500">
-                Older CSV/manual history is preserved. Investments and savings
-                are excluded.
-              </span>
-            </label>
-          )}
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-zinc-500" role="status">
+              {status.enabled
+                ? "Auto-sync on · Launch + every 4 hours"
+                : "Transaction auto-sync paused"}
+              {status.review.length
+                ? ` · ${status.review.length} need review`
+                : ""}
+            </p>
             <button
               className={button}
-              disabled={busy || !status.enabled}
-              onClick={() => void run(() => window.api.syncPlaidNow())}
+              disabled={busy}
+              onClick={() => void run(syncAll)}
             >
-              {busy ? "Working…" : "Sync now"}
+              {busy ? "Syncing…" : "Sync Now"}
             </button>
-            {!!status.undoCount && (
-              <button
-                className={button}
-                disabled={busy}
-                onClick={undoReview}
-                aria-label="Undo last review (⌘Z)"
+          </div>
+          {status.items
+            .filter((item) => item.error)
+            .map((item) => (
+              <p
+                key={item.accountId}
+                role="alert"
+                className="mt-2 text-xs text-red-600 dark:text-red-400"
               >
-                Undo last review (⌘Z)
-              </button>
+                {
+                  status.bindings.find((b) => b.accountId === item.accountId)
+                    ?.name
+                }
+                : {item.error}
+              </p>
+            ))}
+          <details className="mt-2">
+            <summary className="cursor-pointer text-xs text-zinc-500">
+              Sync settings
+            </summary>
+            <p className="my-2 text-xs text-zinc-500">
+              {status.imported} spending · {status.incomeImported} income
+              imported. Sync updates transactions and net-worth balances using
+              cached Plaid data.
+            </p>
+            {status.bindings.length ? (
+              <ul className="my-2 text-xs text-zinc-500">
+                {status.bindings.map((binding) => (
+                  <li key={binding.accountId}>
+                    {binding.name} · From {binding.startDate}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <label className="my-2 block text-xs">
+                Import start date{" "}
+                <input
+                  className="rounded border bg-transparent p-1"
+                  type="date"
+                  value={startDate}
+                  disabled={busy}
+                  onChange={(event) => setStartDate(event.target.value)}
+                />
+                <p className="mt-1 text-zinc-500">
+                  Older CSV/manual history is preserved. Investments and savings
+                  use balances only.
+                </p>
+              </label>
             )}
             <button
               className={button}
@@ -221,20 +248,21 @@ export function PlaidAutomaticImports({
                   ? "Resume automatic imports"
                   : "Enable automatic imports"}
             </button>
-          </div>
-          <div className="my-2 text-xs text-zinc-500">
-            {status.items.map((item) => (
-              <p key={item.accountId}>
-                {
-                  status.bindings.find((b) => b.accountId === item.accountId)
-                    ?.name
-                }
-                :{" "}
-                {item.error ||
-                  `Last checked ${item.lastSync ? new Date(item.lastSync * 1000).toLocaleString() : "not yet"}`}
-              </p>
-            ))}
-          </div>
+            <div className="mt-2 text-xs text-zinc-500">
+              {status.items.map((item) => (
+                <p key={item.accountId}>
+                  {
+                    status.bindings.find(
+                      (binding) => binding.accountId === item.accountId,
+                    )?.name
+                  }
+                  :{" "}
+                  {item.error ||
+                    `Last synced ${item.lastSync ? new Date(item.lastSync * 1000).toLocaleString() : "not yet"}`}
+                </p>
+              ))}
+            </div>
+          </details>
           {!!status.excluded.length && (
             <details className="my-3">
               <summary className="cursor-pointer text-sm font-medium">
