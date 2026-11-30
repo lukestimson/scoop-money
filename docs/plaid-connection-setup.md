@@ -171,8 +171,12 @@ Provider modifications preserve the original category. A fingerprint detects loc
 changes to amount/date/description/category/notes before any automatic update.
 Removed imported records are retained for review rather than silently deleted.
 Resolved review items can import an outgoing payment under an explicit category,
-or exclude an already handled payment. Existing changed rows and incoming money
-are intentionally not overwritten/created through the category-only action.
+or exclude an already handled payment. Incoming money also has Import as income
+and Import as tip actions, reusing the same field mapping as the Transactions page
+CSV conversion. Venmo notes/person names and Zelle sender names are preserved, with
+provider identity and the original bank description retained in notes. Tip income
+sets the existing tip field to the received amount; it does not create a second
+spending or income record. Existing changed rows are preserved for reconciliation.
 
 Before each write batch, retained and undo backups are created. Database restore
 also restores cursors, cached source records, review items, mappings and cutovers.
@@ -184,3 +188,52 @@ does not force bank freshness. A hosted verified-webhook receiver is a future op
 for updates while the desktop app is unavailable, not required for this installation.
 See [Plaid sync API](https://plaid.com/docs/api/products/transactions/) and
 [update frequency](https://plaid.com/docs/transactions/).
+
+
+## Income review and scoped undo
+
+Review actions now accept `import`, `income`, `tip`, or `exclude` through
+`plaid.auto.resolve`. Each successful action records a durable entry in
+`plaid_review_actions`. `plaid.auto.undo` reverses the most recent action in one
+transaction. It restores the precise review state and deletes only the expense or
+income record created by that action. It does not rewind sync cursors, unrelated
+transactions, income entries, settings, or dashboard edits. Later edits to a created
+record prevent destructive undo and leave the history entry available for retry.
+
+Settings shows an Undo last review button and handles Command-Z (Control-Z on other
+platforms). Native text-field/content-editable undo is preserved. A quick undo while
+a review action is saving waits for that action to complete. The queue stays open
+when an undone item returns. Successful review history survives navigation and app
+restarts; failed actions never consume undo history.
+
+Resolved income is linked by `income_entry_id` on the cached provider record. A
+repeat sync does not create another income entry. Provider changes or removals to
+that payment go back to review with the saved income untouched. Undo history and
+income links are included in database backups and restoration.
+
+
+## Hornblower payroll
+
+Incoming posted USD Chase transactions whose original description begins
+`Hornblower Yacht PAYROLL` (or `Hornblower PAYROLL`) automatically create Income
+entries named `Hornblower Yacht Payroll`, company `Hornblower Yacht`, income type
+`Bartending`. Amounts retain exact cents; payroll is not automatically marked as a
+tip. The provider ID links the income entry and prevents replay duplicates.
+
+The rule also reevaluates unresolved payroll already waiting in review on the next
+sync, without resetting cursors or reactivating explicit exclusions. Possible
+unlinked manual/rounded Hornblower income entries near the same payment date keep
+the source payment in review rather than creating duplicate income. Already linked
+provider IDs are excluded from this legacy-duplicate check, so distinct genuine
+payroll deposits remain separate. Existing income edits are not overwritten.
+
+
+## Recovering excluded payments
+
+Sync now intentionally leaves exclusions alone. Settings lists Excluded payments
+from the import period; Return to review restores one selected item without
+resetting cursors or restoring all exclusions. This is the `restore` action on
+`plaid.auto.resolve`, and it participates in scoped Command-Z history. A restored
+known payroll payment imports on the next sync; other payments can use normal
+review actions. Manual Import as income also preserves the Hornblower/Bartending
+payroll mapping. Undo protects subsequent source changes as with other actions.

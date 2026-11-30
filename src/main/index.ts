@@ -61,7 +61,7 @@ import {
   setBackupRetention
 } from './backup'
 import { startAgentBridge } from './agentBridge'
-import { autoStatus, configureAutoImports, syncAutomaticImports, resolveAutomaticReview, initAutomaticImports } from './plaidAuto'
+import { autoStatus, configureAutoImports, syncAutomaticImports, resolveAutomaticReview, undoAutomaticReview, initAutomaticImports } from './plaidAuto'
 import { getPlaidConnectionStatus, savePlaidCredentials, openPlaidLink, finishPlaidLink, archivePlaidLink, searchPlaidInstitutions, previewPlaidCapitalOne, previewPlaidSpendingAccount } from './plaidConnection'
 import {
   chatWithMoney,
@@ -189,6 +189,7 @@ function registerIpcHandlers(): void {
   ipcMain.handle('plaid:autoConfigure', (_event, input) => configureAutoImports(input))
   ipcMain.handle('plaid:syncNow', () => syncAutomaticImports())
   ipcMain.handle('plaid:resolveReview', (_event, input) => resolveAutomaticReview(input))
+  ipcMain.handle('plaid:undoReview', () => undoAutomaticReview())
   ipcMain.handle('plaid:status', () => getPlaidConnectionStatus())
   ipcMain.handle('plaid:previewSpending', (_event, input) => previewPlaidSpendingAccount(input))
   ipcMain.handle('plaid:previewCapitalOne', (_event, input) => previewPlaidCapitalOne(input))

@@ -1,5 +1,10 @@
 import type { PlaidTransactionRecord } from "./plaidImport";
 export type AutoProvider = "capital_one" | "chase" | "venmo";
+export interface ReviewResolution {
+  id: string;
+  action: "import" | "exclude" | "income" | "tip" | "restore";
+  category?: string;
+}
 export interface AutoBinding {
   accountId: string;
   itemId: string;
@@ -28,7 +33,19 @@ export interface AutoStatus {
     error: string | null;
   }>;
   imported: number;
+  incomeImported: number;
+  undoCount: number;
   review: Array<{
+    id: string;
+    account: string;
+    date: string;
+    description: string;
+    amount: number;
+    category: string;
+    reason: string;
+    hasLedger: boolean;
+  }>;
+  excluded: Array<{
     id: string;
     account: string;
     date: string;

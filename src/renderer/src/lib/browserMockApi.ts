@@ -502,10 +502,11 @@ export function installBrowserMockApi(): void {
   if (typeof window === 'undefined' || window.api) return
 
   const api: MoneyAPI = {
-    getPlaidAutomaticStatus: async () => ({enabled:false,intervalHours:4,bindings:[],items:[],imported:0,review:[]}),
+    getPlaidAutomaticStatus: async () => ({enabled:false,intervalHours:4,bindings:[],items:[],imported:0,incomeImported:0,undoCount:0,review:[],excluded:[]}),
     configurePlaidAutomatic: async () => {throw new Error('Plaid requires the desktop app.')},
     syncPlaidNow: async () => {throw new Error('Plaid requires the desktop app.')},
     resolvePlaidReview: async () => {throw new Error('Plaid requires the desktop app.')},
+    undoPlaidReview: async () => {throw new Error('Plaid requires the desktop app.')},
     previewPlaidSpendingAccount: async () => { throw new Error('Plaid preview requires the desktop app.') },
     previewPlaidCapitalOne: async () => { throw new Error('Plaid preview requires the desktop app.') },
     getPlaidConnectionStatus: async () => ({ configured: false, environment: 'sandbox', pending: false, connections: [] }),

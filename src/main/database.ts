@@ -1005,6 +1005,23 @@ export function initDatabase(userDataPath: string): void {
     CREATE TABLE IF NOT EXISTS plaid_auto_streams (provider_account_id TEXT PRIMARY KEY, cursor TEXT, last_sync INTEGER, error TEXT);
     CREATE TABLE IF NOT EXISTS plaid_auto_records (provider_id TEXT PRIMARY KEY, item_id TEXT NOT NULL, provider_account_id TEXT NOT NULL, payload TEXT NOT NULL, state TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '', proposed_category TEXT NOT NULL DEFAULT '', transaction_id INTEGER, applied_fingerprint TEXT);
   `)
+  ensureBudgetLineItemsHasIsNeedColumn()
+  ensureTransactionsHasIncomeCandidateColumn()
+  ensureIncomeEntriesHasIncomeTypeColumn()
+  ensureIncomeEntriesHasTipColumn()
+  ensureTransactionsHasExternalIdColumn()
+  ensureAccountsHasPlaidCutoverColumn()
+  if (!(database.prepare('PRAGMA table_info(plaid_auto_records)').all() as Array<{ name: string }>).some(column => column.name === 'income_entry_id')) {
+    database.exec('ALTER TABLE plaid_auto_records ADD COLUMN income_entry_id INTEGER')
+  }
+  database.exec(`CREATE TABLE IF NOT EXISTS plaid_review_actions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, provider_id TEXT NOT NULL,
+    before_record TEXT NOT NULL, after_record TEXT NOT NULL,
+    transaction_id INTEGER, transaction_fingerprint TEXT,
+    income_id INTEGER, income_fingerprint TEXT,
+    created_at INTEGER NOT NULL, undone INTEGER NOT NULL DEFAULT 0
+  )`)
+  database.exec(CREATE_TRANSACTION_EXTERNAL_ID_INDEX)
   // Repair only the source marker in fingerprints produced before parseSource
   // understood Plaid. Financial fields and any user edits remain untouched.
   if (!database.prepare("SELECT value FROM app_meta WHERE key='plaid_source_fingerprint_v1'").get()) {
@@ -1015,13 +1032,6 @@ export function initDatabase(userDataPath: string): void {
       database!.prepare("INSERT INTO app_meta(key,value) VALUES('plaid_source_fingerprint_v1','true')").run()
     })()
   }
-  ensureBudgetLineItemsHasIsNeedColumn()
-  ensureTransactionsHasIncomeCandidateColumn()
-  ensureIncomeEntriesHasIncomeTypeColumn()
-  ensureIncomeEntriesHasTipColumn()
-  ensureTransactionsHasExternalIdColumn()
-  ensureAccountsHasPlaidCutoverColumn()
-  database.exec(CREATE_TRANSACTION_EXTERNAL_ID_INDEX)
   seedDefaults()
   ensureCoreAccounts()
   runDateOnlyUtcMigration()

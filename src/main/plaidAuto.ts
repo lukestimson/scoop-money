@@ -18,11 +18,17 @@ import {
   commitAutoBatch,
   setAutoError,
   resolveAutoReview,
+  undoAutoReview,
 } from "./plaidAutoStore";
 import { previewCapitalOne } from "./plaidImportCore";
 import { previewSpendingAccount } from "./plaidSpendingCore";
 import { parseLocalDateToUnix } from "../types/dateParsing";
-import type { AutoBinding, AutoRecord, AutoStatus } from "../types/plaidAuto";
+import type {
+  AutoBinding,
+  AutoRecord,
+  AutoStatus,
+  ReviewResolution,
+} from "../types/plaidAuto";
 import type { Transaction } from "../types/money";
 let inFlight: Promise<AutoStatus> | null = null;
 let mutationQueue: Promise<unknown> = Promise.resolve();
@@ -153,14 +159,20 @@ export function syncAutomaticImports(): Promise<AutoStatus> {
   });
   return inFlight;
 }
-export function resolveAutomaticReview(input: {
-  id: string;
-  action: "import" | "exclude";
-  category?: string;
-}): Promise<AutoStatus> {
+export function resolveAutomaticReview(
+  input: ReviewResolution,
+): Promise<AutoStatus> {
   return exclusive(async () => {
     await snapshot();
     resolveAutoReview(input);
+    notify();
+    return autoStatus();
+  });
+}
+export function undoAutomaticReview(): Promise<AutoStatus> {
+  return exclusive(async () => {
+    await snapshot();
+    undoAutoReview();
     notify();
     return autoStatus();
   });

@@ -14,6 +14,7 @@ const api: MoneyAPI = {
   configurePlaidAutomatic: (input) => ipcRenderer.invoke('plaid:autoConfigure',input),
   syncPlaidNow: () => ipcRenderer.invoke('plaid:syncNow'),
   resolvePlaidReview: (input) => ipcRenderer.invoke('plaid:resolveReview',input),
+  undoPlaidReview: () => ipcRenderer.invoke('plaid:undoReview'),
   previewPlaidSpendingAccount: (input) => ipcRenderer.invoke('plaid:previewSpending', input),
   previewPlaidCapitalOne: (input) => ipcRenderer.invoke('plaid:previewCapitalOne', input),
   getPlaidConnectionStatus: () => ipcRenderer.invoke('plaid:status'),

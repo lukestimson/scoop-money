@@ -42,7 +42,7 @@ import {
   updateTransaction
 } from './database'
 import { getBackupRetention, listBackups, runBackup, setBackupRetention } from './backup'
-import { autoStatus, configureAutoImports, syncAutomaticImports, resolveAutomaticReview } from './plaidAuto'
+import { autoStatus, configureAutoImports, syncAutomaticImports, resolveAutomaticReview, undoAutomaticReview } from './plaidAuto'
 import { getPlaidConnectionStatus, previewPlaidCapitalOne, calibratePlaidHistory, inspectPlaidSpendingAccount, previewPlaidSpendingAccount } from './plaidConnection'
 import {
   AGENT_BRIDGE_VERSION,
@@ -269,9 +269,10 @@ function createAgentMethods(
       const accounts=Array.isArray(record.accounts)?record.accounts.map(value=>{const account=asRecord(value);return {accountId:requireNonEmptyString(account,'accountId'),localAccountId:requiredId({id:account.localAccountId}),startDate:requireNonEmptyString(account,'startDate')}}):undefined
       return configureAutoImports({enabled:record.enabled,accounts})
     },
+    'plaid.auto.undo': () => undoAutomaticReview(),
     'plaid.auto.resolve': (params) => {
       const record=asRecord(params)
-      if(record.action!=='import'&&record.action!=='exclude')throw new Error('Select import or exclude.')
+      if(record.action!=='import'&&record.action!=='exclude'&&record.action!=='income'&&record.action!=='tip'&&record.action!=='restore')throw new Error('Select expense import, income, tip or exclude.')
       return resolveAutomaticReview({id:requireNonEmptyString(record,'id'),action:record.action,category:typeof record.category==='string'?record.category:undefined})
     },
     'plaid.transactions.previewSpending': (params) => {

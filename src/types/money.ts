@@ -306,7 +306,8 @@ export interface MoneyAPI {
   getPlaidAutomaticStatus(): Promise<import('./plaidAuto').AutoStatus>
   configurePlaidAutomatic(input:{enabled:boolean;accounts?:Array<{accountId:string;localAccountId:number;startDate:string}>}): Promise<import('./plaidAuto').AutoStatus>
   syncPlaidNow(): Promise<import('./plaidAuto').AutoStatus>
-  resolvePlaidReview(input:{id:string;action:'import'|'exclude';category?:string}): Promise<import('./plaidAuto').AutoStatus>
+  resolvePlaidReview(input:import('./plaidAuto').ReviewResolution): Promise<import('./plaidAuto').AutoStatus>
+  undoPlaidReview(): Promise<import('./plaidAuto').AutoStatus>
   previewPlaidSpendingAccount(input: { accountId: string; localAccountId: number; month: string }): Promise<import('./plaidImport').PlaidImportPreview>
   previewPlaidCapitalOne(input: { accountId: string; localAccountId: number; month: string }): Promise<import('./plaidImport').PlaidImportPreview>
   getPlaidConnectionStatus(): Promise<import('./plaid').PlaidConnectionStatus>
