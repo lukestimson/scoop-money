@@ -35,6 +35,7 @@ import { useDateFormat } from "../context/DateFormatContext";
 import { formatCurrency, parseCurrencyInput } from "../lib/currency";
 import { shouldDropUp } from "../lib/dropdownPlacement";
 import { categoryColors, categorySwatchStyle } from "../lib/categoryColors";
+import { isEbtTransaction } from "../lib/ebt";
 import { netSpendCents } from "../lib/spending";
 import {
   getStoredBudgetType,
@@ -257,18 +258,6 @@ function getStoredSort(): SortKey {
   if (v === "date" || v === "amount" || v === "account") return v;
   if (v === "category") return "account";
   return "date";
-}
-
-function isEbtAccount(account: Account | undefined): boolean {
-  if (!account) return false;
-  return account.type === "ebt" || account.name.toLowerCase().includes("ebt");
-}
-
-function isEbtTransaction(
-  tx: Transaction,
-  accountsById: Map<number, Account>,
-): boolean {
-  return tx.account_id != null && isEbtAccount(accountsById.get(tx.account_id));
 }
 
 function randomAccountColorHex(): string {

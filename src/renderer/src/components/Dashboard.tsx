@@ -2,13 +2,14 @@ import { useEffect, useMemo, useState, ReactNode } from 'react'
 import { format } from 'date-fns'
 import { formatCurrency } from '../lib/currency'
 import { getDisplayPeriodBounds, stepDisplayAnchor, formatDisplayAnchor, DisplayPeriod } from '../lib/dates'
-import type { BudgetItem, BudgetLineItem, IncomeEntry, Transaction } from '../../../types/money'
+import type { Account, BudgetItem, BudgetLineItem, IncomeEntry, Transaction } from '../../../types/money'
 import { useAppContext } from '../context/AppContext'
 import {
   getStoredBudgetType,
   isParentalGovBudgetLine,
   lineMonthlyForAidFilters,
   loadStoredBudgetAidFilters,
+  saveStoredBudgetAidFilters,
   scaleMonthlyAmountToPeriod,
   subscribeBudgetAidFilters,
   sumBudgetLinesForAidFilters,
@@ -23,16 +24,32 @@ import {
   periodTotals,
   rankAmounts
 } from '../lib/dashboardMetrics'
-import { BudgetAidIndicators } from './BudgetAidIndicators'
+import { isEbtTransaction } from '../lib/ebt'
+import { BudgetAidIndicators, GovAidIcon } from './BudgetAidIndicators'
 import { AttentionList } from './dashboard/AttentionList'
 import { BudgetCard } from './dashboard/BudgetCard'
 import { Panel, PanelLink } from './dashboard/Panel'
 import { PeriodChange } from './dashboard/PeriodChange'
 import { RecentActivity } from './dashboard/RecentActivity'
-import { SourceBars } from './dashboard/SourceBars'
+import { SourceBars, type Comparison } from './dashboard/SourceBars'
 
 const RECENT_LIMIT = 8
-const RANKED_LIMIT = 4
+const ALL_ROWS = Number.POSITIVE_INFINITY
+const EXPAND_KEY = 'scoop_dashboard_spending_expand'
+
+const categoryLabel = (tx: Transaction): string => tx.mapped_category?.trim() || 'Uncategorized'
+const incomeLabel = (entry: IncomeEntry): string => entry.income_type?.trim() || 'Unknown'
+
+/** Net amount per label for rows in a range, matching how the ranked lists net each label. */
+function amountsByLabel<T extends { date: number }>(rows: T[], start: number, end: number, label: (row: T) => string, cents: (row: T) => number): Map<string, number> {
+  const totals = new Map<string, number>()
+  for (const row of rows) {
+    if (row.date < start || row.date > end) continue
+    const key = label(row)
+    totals.set(key, (totals.get(key) ?? 0) + cents(row))
+  }
+  return totals
+}
 
 function SegmentedButton({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
   return (
@@ -110,6 +127,7 @@ export function Dashboard() {
   const [transactions, setTransactions] = useState<Transaction[]>([])
   const [budgetItems, setBudgetItems] = useState<BudgetItem[]>([])
   const [budgetLineItems, setBudgetLineItems] = useState<BudgetLineItem[]>([])
+  const [accounts, setAccounts] = useState<Account[]>([])
   const [aidFilters, setAidFilters] = useState<Set<BudgetAidFilter>>(() => loadStoredBudgetAidFilters())
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [retry, setRetry] = useState(0)
@@ -121,14 +139,16 @@ export function Dashboard() {
       window.api.getIncomeEntries(),
       window.api.getTransactions(),
       window.api.getBudgetItems(budgetType),
-      window.api.getBudgetLineItems()
+      window.api.getBudgetLineItems(),
+      window.api.getAccounts()
     ])
-      .then(([nextEntries, nextTransactions, nextBudgetItems, nextBudgetLines]) => {
+      .then(([nextEntries, nextTransactions, nextBudgetItems, nextBudgetLines, nextAccounts]) => {
         if (cancelled) return
         setEntries(nextEntries)
         setTransactions(nextTransactions)
         setBudgetItems(nextBudgetItems)
         setBudgetLineItems(nextBudgetLines)
+        setAccounts(nextAccounts)
         setStatus('ready')
       })
       .catch(() => {
@@ -141,6 +161,21 @@ export function Dashboard() {
 
   useEffect(() => subscribeBudgetAidFilters(() => setAidFilters(loadStoredBudgetAidFilters())), [])
 
+  // Same rule as the Transactions page: with government aid on, EBT spending leaves every spending figure.
+  const govAidActive = aidFilters.has('government')
+  const toggleGovAid = (): void => {
+    const next = new Set(aidFilters)
+    if (next.has('government')) next.delete('government')
+    else next.add('government')
+    setAidFilters(next)
+    saveStoredBudgetAidFilters(next)
+  }
+  const spendTransactions = useMemo(() => {
+    if (!govAidActive) return transactions
+    const accountsById = new Map(accounts.map((account) => [account.id, account]))
+    return transactions.filter((tx) => !isEbtTransaction(tx, accountsById))
+  }, [transactions, accounts, govAidActive])
+
   const { start, end } = getDisplayPeriodBounds(anchor, period)
   const previousAnchor = stepDisplayAnchor(anchor, period, -1)
   const previousBounds = getDisplayPeriodBounds(previousAnchor, period)
@@ -152,7 +187,7 @@ export function Dashboard() {
     () => scaleMonthlyAmountToPeriod(sumBudgetLinesForAidFilters(budgetLineItems, aidFilters), period),
     [budgetLineItems, aidFilters, period]
   )
-  const totals = useMemo(() => periodTotals(transactions, entries, start, end), [transactions, entries, start, end])
+  const totals = useMemo(() => periodTotals(spendTransactions, entries, start, end), [spendTransactions, entries, start, end])
   const comparison = useMemo(
     () => comparableRange({ start, end }, previousBounds, now),
     // previousBounds is derived from anchor/period, which start/end already track.
@@ -160,25 +195,36 @@ export function Dashboard() {
     [start, end, now]
   )
   const previousTotals = useMemo(
-    () => (comparison ? periodTotals(transactions, entries, comparison.start, comparison.end) : null),
-    [comparison, transactions, entries]
+    () => (comparison ? periodTotals(spendTransactions, entries, comparison.start, comparison.end) : null),
+    [comparison, spendTransactions, entries]
   )
   const split = useMemo(
-    () => computeSpendingBreakdown(transactions, budgetItems, budgetType, period, start, end, budgetLineItems, aidFilters),
-    [transactions, budgetItems, budgetType, period, start, end, budgetLineItems, aidFilters]
+    () => computeSpendingBreakdown(spendTransactions, budgetItems, budgetType, period, start, end, budgetLineItems, aidFilters),
+    [spendTransactions, budgetItems, budgetType, period, start, end, budgetLineItems, aidFilters]
   )
   const periodTransactions = useMemo(() => transactions.filter((tx) => tx.date >= start && tx.date <= end), [transactions, start, end])
   const categories = useMemo(
-    () => rankAmounts(periodTransactions.map((tx) => ({ label: tx.mapped_category ?? '', cents: -tx.amount })), RANKED_LIMIT),
-    [periodTransactions]
+    () => rankAmounts([...amountsByLabel(spendTransactions, start, end, categoryLabel, (tx) => -tx.amount)].map(([label, cents]) => ({ label, cents })), ALL_ROWS),
+    [spendTransactions, start, end]
   )
   const incomeSources = useMemo(
-    () =>
-      rankAmounts(
-        entries.filter((entry) => entry.date >= start && entry.date <= end).map((entry) => ({ label: entry.income_type?.trim() || 'Unknown', cents: entry.amount })),
-        RANKED_LIMIT
-      ),
+    () => rankAmounts([...amountsByLabel(entries, start, end, incomeLabel, (entry) => entry.amount)].map(([label, cents]) => ({ label, cents })), ALL_ROWS),
     [entries, start, end]
+  )
+  const comparedTo = previousPeriodLabel(previousAnchor, period)
+  const categoryComparison = useMemo<Comparison | undefined>(
+    () =>
+      comparison
+        ? { previous: amountsByLabel(spendTransactions, comparison.start, comparison.end, categoryLabel, (tx) => -tx.amount), label: comparedTo, higherIsGood: false }
+        : undefined,
+    [comparison, spendTransactions, comparedTo]
+  )
+  const incomeComparison = useMemo<Comparison | undefined>(
+    () =>
+      comparison
+        ? { previous: amountsByLabel(entries, comparison.start, comparison.end, incomeLabel, (entry) => entry.amount), label: comparedTo, higherIsGood: true }
+        : undefined,
+    [comparison, entries, comparedTo]
   )
   // Weekly budgets are monthly / 4, so a monthly bill would always read as "over" in week view.
   // Week view checks the week's month to date instead.
@@ -196,14 +242,13 @@ export function Dashboard() {
     return new Map([...monthly].map(([category, cents]) => [category, scaleMonthlyAmountToPeriod(cents, budgetCheck.period)]))
   }, [budgetLineItems, aidFilters, budgetCheck.period])
   const overBudget = useMemo(
-    () => overBudgetCategories(transactions, budgetByCategory, budgetCheck.start, budgetCheck.end),
-    [transactions, budgetByCategory, budgetCheck.start, budgetCheck.end]
+    () => overBudgetCategories(spendTransactions, budgetByCategory, budgetCheck.start, budgetCheck.end),
+    [spendTransactions, budgetByCategory, budgetCheck.start, budgetCheck.end]
   )
   const needsReview = useMemo(() => countNeedsReview(transactions, start, end), [transactions, start, end])
   const recent = useMemo(() => [...periodTransactions].sort((a, b) => b.date - a.date).slice(0, RECENT_LIMIT), [periodTransactions])
 
   const name = periodName(anchor, period, start)
-  const comparedTo = previousPeriodLabel(previousAnchor, period)
   const comparedTitle = comparison
     ? `Compared with ${format(new Date(comparison.start * 1000), 'MMM d')} to ${format(new Date(comparison.end * 1000), 'MMM d')}`
     : ''
@@ -267,6 +312,20 @@ export function Dashboard() {
               <SegmentedButton active={period === 'month'} onClick={() => setPeriod('month')}>Month</SegmentedButton>
               <SegmentedButton active={period === 'year'} onClick={() => setPeriod('year')}>Year</SegmentedButton>
             </div>
+            <div className="inline-flex rounded-full bg-zinc-100 p-0.5 dark:bg-zinc-800" role="group" aria-label="Aid filters">
+              <button
+                type="button"
+                aria-pressed={govAidActive}
+                aria-label="Toggle government aid"
+                title={govAidActive ? 'Government aid on: EBT spending is excluded' : 'Government aid'}
+                onClick={toggleGovAid}
+                className={`flex h-7 min-w-7 items-center justify-center rounded-full px-2 text-xs font-medium transition-colors ${
+                  govAidActive ? 'bg-amber-100 text-amber-900 shadow-sm dark:bg-amber-950/60 dark:text-amber-100' : 'text-zinc-500 dark:text-zinc-400'
+                }`}
+              >
+                <GovAidIcon />
+              </button>
+            </div>
           </div>
         </header>
 
@@ -291,10 +350,18 @@ export function Dashboard() {
             <div className="grid gap-4 xl:grid-cols-3">
               <div className="flex min-w-0 flex-col gap-4 xl:col-span-2">
                 <Panel title="Income by source">
-                  <SourceBars ranked={incomeSources} hue="green" restNoun={['source', 'sources']} emptyText="No income in this period." ariaLabel="Income by source" />
+                  <SourceBars ranked={incomeSources} hue="green" restNoun={['source', 'sources']} emptyText="No income in this period." ariaLabel="Income by source" comparison={incomeComparison} />
                 </Panel>
                 <Panel title="Spending by category">
-                  <SourceBars ranked={categories} hue="red" restNoun={['category', 'categories']} emptyText="No spending in this period." ariaLabel="Spending by category" />
+                  <SourceBars
+                    ranked={categories}
+                    hue="red"
+                    restNoun={['category', 'categories']}
+                    emptyText="No spending in this period."
+                    ariaLabel="Spending by category"
+                    comparison={categoryComparison}
+                    expandStorageKey={EXPAND_KEY}
+                  />
                 </Panel>
               </div>
               <Panel title="Budget" meta={<BudgetAidIndicators filters={aidFilters} />}>
