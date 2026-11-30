@@ -1,31 +1,14 @@
 import type { SpendingBreakdownMetrics } from '../../lib/spendingBreakdownMetrics'
 import { BudgetMeter } from './BudgetMeter'
-import { formatShare, formatSignedWhole, formatWhole } from './format'
-
-function SplitRow({ label, spent, budget }: { label: string; spent: number; budget: number }): React.JSX.Element {
-  const over = budget > 0 && spent > budget
-  return (
-    <div>
-      <div className="mb-1.5 flex items-baseline justify-between gap-3">
-        <span className="text-sm text-zinc-700 dark:text-zinc-200">{label}</span>
-        <span className="text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
-          <span className={`text-sm font-medium ${over ? 'text-rose-600 dark:text-rose-400' : 'text-zinc-900 dark:text-zinc-100'}`}>{formatWhole(spent)}</span>
-          {budget > 0 ? ` of ${formatWhole(budget)}` : ' spent'}
-        </span>
-      </div>
-      {budget > 0 ? <BudgetMeter spent={spent} budget={budget} label={`${label} spent of budget`} size="sm" /> : null}
-    </div>
-  )
-}
+import { NeedsWantsPie } from './NeedsWantsPie'
+import { formatShare, formatWhole } from './format'
 
 export function BudgetCard({
-  net,
   spend,
   budget,
   split,
   periodName
 }: {
-  net: number
   spend: number
   budget: number
   split: SpendingBreakdownMetrics
@@ -37,13 +20,6 @@ export function BudgetCard({
   return (
     <div className="flex flex-1 flex-col gap-6">
       <div>
-        <div className="text-xs text-zinc-500 dark:text-zinc-400">Net for {periodName}</div>
-        <div className="mt-1 text-3xl font-semibold tracking-tight tabular-nums text-zinc-900 dark:text-zinc-50" title={`$${(net / 100).toFixed(2)}`}>
-          {formatSignedWhole(net)}
-        </div>
-      </div>
-
-      <div className="border-t border-zinc-200/80 pt-5 dark:border-zinc-800">
         {budget > 0 ? (
           <>
             <div className="text-xs text-zinc-500 dark:text-zinc-400">{over ? 'Over budget by' : 'Left to spend'}</div>
@@ -65,9 +41,9 @@ export function BudgetCard({
         )}
       </div>
 
-      <div className="space-y-4 border-t border-zinc-200/80 pt-5 dark:border-zinc-800">
-        <SplitRow label="Needs" spent={split.needsSpent} budget={split.needsBudget} />
-        <SplitRow label="Wants" spent={split.wantsSpent} budget={split.wantsBudget} />
+      <div className="border-t border-zinc-200/80 pt-5 dark:border-zinc-800">
+        <h3 className="mb-4 text-xs text-zinc-500 dark:text-zinc-400">Needs and wants</h3>
+        <NeedsWantsPie split={split} />
       </div>
     </div>
   )

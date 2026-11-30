@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, ReactNode } from 'react'
 import { format } from 'date-fns'
+import { formatCurrency } from '../lib/currency'
 import { getDisplayPeriodBounds, stepDisplayAnchor, formatDisplayAnchor, DisplayPeriod } from '../lib/dates'
 import type { BudgetItem, BudgetLineItem, IncomeEntry, Transaction } from '../../../types/money'
 import { resolveIncomeTypeColorHex, subscribeIncomeTypeColors } from '../lib/incomeTypeColors'
@@ -28,7 +29,7 @@ import { BudgetAidIndicators } from './BudgetAidIndicators'
 import { AttentionList } from './dashboard/AttentionList'
 import { BudgetCard } from './dashboard/BudgetCard'
 import { Panel, PanelLink } from './dashboard/Panel'
-import { PeriodTotal } from './dashboard/PeriodTotal'
+import { PeriodChange } from './dashboard/PeriodChange'
 import { RecentActivity } from './dashboard/RecentActivity'
 import { SourceBars } from './dashboard/SourceBars'
 
@@ -56,6 +57,22 @@ function ChevronIcon({ direction }: { direction: 'left' | 'right' }) {
       {direction === 'left' ? <path d="m12 5-5 5 5 5" /> : <path d="m8 5 5 5-5 5" />}
     </svg>
   )
+}
+
+/** Same label-over-value treatment as the totals on the Income and Transactions pages. */
+function HeaderStat({ label, value, tone, children }: { label: string; value: string; tone: string; children?: ReactNode }): React.JSX.Element {
+  return (
+    <div className="min-w-0">
+      <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-zinc-500 dark:text-zinc-400">{label}</div>
+      <div className={`mt-1 text-3xl font-bold tracking-tight tabular-nums ${tone}`}>{value}</div>
+      {children}
+    </div>
+  )
+}
+
+function formatSignedCurrency(cents: number): string {
+  if (cents === 0) return formatCurrency(0)
+  return `${cents > 0 ? '+' : '-'}${formatCurrency(Math.abs(cents))}`
 }
 
 function periodName(anchor: Date, period: DisplayPeriod, start: number): string {
@@ -203,8 +220,35 @@ export function Dashboard() {
   return (
     <div className="h-full overflow-y-auto bg-white dark:bg-zinc-950">
       <div className="mx-auto max-w-[1240px] px-8 py-8">
-        <header className="mb-8 flex flex-wrap items-center justify-between gap-4">
-          <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">Dashboard</h1>
+        <header className="mb-8 flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">Dashboard</h1>
+            {status === 'ready' ? (
+              <div className="mt-3 flex flex-wrap items-start gap-x-10 gap-y-4">
+                <HeaderStat
+                  label={totals.net < 0 ? 'Net Lost' : 'Net Made'}
+                  value={formatSignedCurrency(totals.net)}
+                  tone={totals.net < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-300'}
+                />
+                <HeaderStat label="Total Income" value={formatCurrency(totals.income)} tone="text-emerald-700 dark:text-emerald-300">
+                  <PeriodChange
+                    change={previousTotals ? percentChange(totals.income, previousTotals.income) : null}
+                    comparedTo={comparedTo}
+                    comparedTitle={comparedTitle}
+                    higherIsGood
+                  />
+                </HeaderStat>
+                <HeaderStat label="Total Spent" value={formatCurrency(totals.spend)} tone="text-zinc-900 dark:text-zinc-100">
+                  <PeriodChange
+                    change={previousTotals ? percentChange(totals.spend, previousTotals.spend) : null}
+                    comparedTo={comparedTo}
+                    comparedTitle={comparedTitle}
+                    higherIsGood={false}
+                  />
+                </HeaderStat>
+              </div>
+            ) : null}
+          </div>
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center rounded-full border border-zinc-200 bg-white text-sm dark:border-zinc-700 dark:bg-zinc-900">
               <button
@@ -255,37 +299,15 @@ export function Dashboard() {
           <div className="space-y-4">
             <div className="grid gap-4 xl:grid-cols-3">
               <div className="flex min-w-0 flex-col gap-4 xl:col-span-2">
-                <Panel
-                  title="Income by source"
-                  action={
-                    <PeriodTotal
-                      cents={totals.income}
-                      change={previousTotals ? percentChange(totals.income, previousTotals.income) : null}
-                      comparedTo={comparedTo}
-                      comparedTitle={comparedTitle}
-                      higherIsGood
-                    />
-                  }
-                >
+                <Panel title="Income by source">
                   <SourceBars ranked={incomeSources} colorFor={incomeSwatch} restNoun={['source', 'sources']} emptyText="No income in this period." ariaLabel="Income by source" />
                 </Panel>
-                <Panel
-                  title="Spending by category"
-                  action={
-                    <PeriodTotal
-                      cents={totals.spend}
-                      change={previousTotals ? percentChange(totals.spend, previousTotals.spend) : null}
-                      comparedTo={comparedTo}
-                      comparedTitle={comparedTitle}
-                      higherIsGood={false}
-                    />
-                  }
-                >
+                <Panel title="Spending by category">
                   <SourceBars ranked={categories} colorFor={categoryColors} restNoun={['category', 'categories']} emptyText="No spending in this period." ariaLabel="Spending by category" />
                 </Panel>
               </div>
               <Panel title="Budget" meta={<BudgetAidIndicators filters={aidFilters} />}>
-                <BudgetCard net={totals.net} spend={totals.spend} budget={budget} split={split} periodName={name} />
+                <BudgetCard spend={totals.spend} budget={budget} split={split} periodName={name} />
               </Panel>
             </div>
 
