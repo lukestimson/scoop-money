@@ -15,6 +15,8 @@ export interface NeedsWantsPrevious {
 const R = 50
 /** Smallest visible spill past the edge, so a slight overspend still shows. */
 const MIN_OVERFLOW = 5
+/** Width of the empty gaps at the budget edge and between slices. */
+const GAP = 2
 const EDGE = Math.ceil(R * PIE_OVERFLOW_CAP) + 2
 const SIZE = EDGE * 2
 
@@ -116,7 +118,7 @@ export function NeedsWantsPie({ split, previous }: { split: SpendingBreakdownMet
   const wantsWeight = hasBudget ? split.wantsBudget : wants
   const total = needsWeight + wantsWeight
   const needsEnd = total > 0 ? (needsWeight / total) * Math.PI * 2 : 0
-  // Dividers stop at the edge unless both slices spill, where they keep the two spills apart.
+  // Divider gaps stop at the edge unless both slices spill, where they keep the two spills apart.
   const dividerLength = Math.max(
     R,
     Math.min(sliceRadius(needs, hasBudget ? split.needsBudget : needs), sliceRadius(wants, hasBudget ? split.wantsBudget : wants))
@@ -132,11 +134,21 @@ export function NeedsWantsPie({ split, previous }: { split: SpendingBreakdownMet
               <rect width="1.5" height="4" className={TONES[key].hatchStripe} />
             </pattern>
           ))}
+          {/* Gaps cut out of the pie: around the budget edge and between needs and wants. */}
+          <mask id={`${idBase}-gaps`} maskUnits="userSpaceOnUse" x={-EDGE} y={-EDGE} width={SIZE} height={SIZE}>
+            <rect x={-EDGE} y={-EDGE} width={SIZE} height={SIZE} fill="white" />
+            <circle r={R} fill="none" stroke="black" strokeWidth={GAP} />
+            {needsWeight > 0 && wantsWeight > 0
+              ? [0, needsEnd].map((angle) => (
+                  <line key={angle} x1={0} y1={0} x2={dividerLength * Math.sin(angle)} y2={-dividerLength * Math.cos(angle)} stroke="black" strokeWidth={GAP} />
+                ))
+              : null}
+          </mask>
         </defs>
         {total === 0 ? (
           <circle r={R} className="fill-zinc-100 dark:fill-zinc-800" />
         ) : (
-          <g>
+          <g mask={`url(#${idBase}-gaps)`}>
             {needsWeight > 0 ? (
               <Slice tone={TONES.needs} spent={needs} budget={hasBudget ? split.needsBudget : needs} start={0} end={needsEnd} hatchId={`${idBase}-needs`} />
             ) : null}
@@ -145,14 +157,6 @@ export function NeedsWantsPie({ split, previous }: { split: SpendingBreakdownMet
             ) : null}
           </g>
         )}
-        {/* White dividers between the needs and wants slices. */}
-        {total > 0 && needsWeight > 0 && wantsWeight > 0
-          ? [0, needsEnd].map((angle) => (
-              <line key={angle} x1={0} y1={0} x2={dividerLength * Math.sin(angle)} y2={-dividerLength * Math.cos(angle)} strokeWidth={2} className="stroke-white" />
-            ))
-          : null}
-        {/* The budget edge: anything spilling past this circle is overspending. White would vanish on the light card. */}
-        <circle r={R} fill="none" strokeWidth={2} className="stroke-zinc-400 dark:stroke-white" />
       </svg>
       <div className="flex min-w-0 flex-1 flex-col gap-3">
         <LegendRow tone={TONES.needs} spent={needs} budget={split.needsBudget} previous={previous?.needs} comparedTo={previous?.comparedTo} />
