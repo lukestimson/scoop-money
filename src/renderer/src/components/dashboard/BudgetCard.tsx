@@ -51,7 +51,6 @@ export function BudgetCard({
       </div>
 
       <div className="min-w-0 border-t border-zinc-200/80 pt-5 md:border-t-0 md:border-l md:pt-0 md:pl-6 dark:border-zinc-800">
-        <h3 className="mb-3 text-xs text-zinc-500 dark:text-zinc-400">Needs and wants</h3>
         <NeedsWantsPie split={split} previous={previousSplit} />
       </div>
     </div>

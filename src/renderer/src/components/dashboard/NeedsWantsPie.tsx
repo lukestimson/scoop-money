@@ -12,7 +12,9 @@ export interface NeedsWantsPrevious {
   comparedTo: string
 }
 
-const R = 42
+const R = 50
+/** Smallest visible spill past the edge, so a slight overspend still shows. */
+const MIN_OVERFLOW = 5
 const EDGE = Math.ceil(R * PIE_OVERFLOW_CAP) + 2
 const SIZE = EDGE * 2
 
@@ -55,8 +57,9 @@ function wedgePath(inner: number, outer: number, start: number, end: number): st
 }
 
 function Slice({ tone, spent, budget, start, end, hatchId }: { tone: Tone; spent: number; budget: number; start: number; end: number; hatchId: string }): React.JSX.Element {
-  const fill = pieFillRadius(spent, budget) * R
-  const over = fill > R
+  const radius = pieFillRadius(spent, budget) * R
+  const over = radius > R
+  const fill = over ? Math.max(radius, R + MIN_OVERFLOW) : radius
   const summary = `${tone.label}: ${formatCurrency(spent)}${budget > 0 ? ` of ${formatCurrency(budget)}` : ''}`
   return (
     <g>
@@ -85,11 +88,11 @@ function LegendRow({ tone, spent, budget, previous, comparedTo }: { tone: Tone; 
           </span>
         ) : null}
       </div>
-      <div className="mt-0.5 whitespace-nowrap pl-[18px] text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
+      <div className="mt-0.5 truncate pl-[18px] text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
         <span className={`text-sm font-medium ${over ? 'text-rose-600 dark:text-rose-400' : 'text-zinc-900 dark:text-zinc-100'}`}>{formatWhole(spent)}</span>
         {budget > 0 ? ` of ${formatWhole(budget)}` : ''}
-        {over ? <span className="text-rose-600 dark:text-rose-400"> ({formatWhole(spent - budget)} over)</span> : null}
       </div>
+      {over ? <div className="truncate pl-[18px] text-[11px] tabular-nums text-rose-600 dark:text-rose-400">{formatWhole(spent - budget)} over budget</div> : null}
     </div>
   )
 }
@@ -133,6 +136,8 @@ export function NeedsWantsPie({ split, previous }: { split: SpendingBreakdownMet
             ) : null}
           </g>
         )}
+        {/* The budget edge: anything spilling past this circle is overspending. */}
+        <circle r={R} fill="none" strokeWidth={1.5} className="stroke-zinc-400 dark:stroke-zinc-500" />
       </svg>
       <div className="flex min-w-0 flex-1 flex-col gap-3">
         <LegendRow tone={TONES.needs} spent={needs} budget={split.needsBudget} previous={previous?.needs} comparedTo={previous?.comparedTo} />
